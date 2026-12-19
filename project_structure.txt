@@ -1,0 +1,158 @@
+├── ACKNOWLEDGEMENTS.md
+├── Current_Project_structure.txt
+├── LICENSE
+├── PROJECT_ROLES.md
+├── README.md
+├── __init__.py
+├── __pycache__
+│   └── __init__.cpython-310.pyc
+├── core
+│   ├── __init__.py
+│   ├── __pycache__
+│   │   ├── __init__.cpython-310.pyc
+│   │   ├── knowledge.cpython-310.pyc
+│   │   └── symbolic_logic.cpython-310.pyc
+│   ├── bridges
+│   │   ├── espresso_c_bridge.sh
+│   │   └── expresso_c_bridge.bat
+│   ├── contextual_relations.py
+│   ├── espresso_python.py
+│   ├── knowledge.py
+│   ├── microtheory.py
+│   ├── prolog
+│   │   ├── boolean_logic.pl
+│   │   ├── boolean_logic_logging.pl
+│   │   ├── boolean_logic_tests.log
+│   │   ├── boolean_operators.pl
+│   │   ├── contextual_relations.pl
+│   │   ├── encoding_test.pl
+│   │   ├── espresso_prolog.pl
+│   │   ├── espresso_prolog_old.pl
+│   │   ├── hybrid_simplifier.pl
+│   │   ├── integration.pl
+│   │   ├── knowledge_rep.pl
+│   │   ├── maybe.pl
+│   │   ├── micro_theorms.pl
+│   │   ├── old_boolean_logic.pl
+│   │   ├── old_hybrid_simplifier.pl
+│   │   ├── prototyped_code
+│   │   │   ├── bdd_equivalence.pl
+│   │   │   ├── canonical_boolean_forms.pl
+│   │   │   ├── canonical_w_comp_enhancements.pl
+│   │   │   ├── general_factoring.pl
+│   │   │   ├── sat_equivalence.pl
+│   │   │   └── truth_table_equivalence.pl
+│   │   ├── standalone_hybrid_simplifier.pl
+│   │   └── util.pl
+│   └── symbolic_logic.py
+├── docs
+│   ├── components
+│   │   ├── Hybrid_Simplifier.md
+│   │   └── Integration_plan_for_hybird_simplifier.md
+│   └── roadmap.md
+├── examples
+│   ├── Desktop_Cmd.bat
+│   ├── __init__.py
+│   ├── examples.pl
+│   ├── examples.py
+│   ├── hybird_simplifier
+│   │   ├── example_hybird_simplifier_usage.pl
+│   │   └── hybrid_simplifier_demo.pl
+│   └── integration_examples.py
+├── help
+│   ├── prolog
+│   │   └── help.pl
+│   └── resources
+│       └── examples
+├── init.pl
+├── load_path.pl
+├── plugins
+│   ├── __init__.py
+│   └── pearltrees
+│       ├── examples
+│       │   └── pearltrees_example.py
+│       ├── pearltrees.py
+│       └── prolog
+│           ├── contextual_tree_relations.pl
+│           ├── pearltrees.pl
+│           └── pearltrees_schema.pl
+├── project_structure.txt
+├── proposals
+│   ├── espresso
+│   │   ├── threshold_hybird_simplifier.md
+│   │   ├── threshold_hybird_simplifier.pl
+│   │   └── where_to_use_espresso.md
+│   ├── factorizing
+│   │   ├── approx to exact logic.md
+│   │   ├── n-grams in logic expansions.md
+│   │   ├── tree-based
+│   │   │   ├── embeddings and SVD
+│   │   │   │   ├── embeddings_and_svd.md
+│   │   │   │   └── svd_based_factorization.py
+│   │   │   └── original-concept
+│   │   │       ├── clade_discussion_tree_bassed_factoring.md
+│   │   │       ├── claude_discussion_decision_tree.md
+│   │   │       ├── decesion_tree.py
+│   │   │       ├── decision_tree.pl
+│   │   │       └── factoring.pl
+│   │   └── validation_and_SVD_search_hurestic.md
+│   ├── philosophy
+│   │   └── approximate logic philsophy.md
+│   └── symbolic-extension-mechanisms
+│       ├── boolean_logic_integration.pl
+│       ├── rule_registration.md
+│       ├── rule_registration.pl
+│       └── typed_rule_registration.pl
+├── security
+│   ├── prolog
+│   │   └── secure_rdf_storage.pl
+│   └── secure_rdf_system.py
+├── start-up
+│   ├── prolog
+│   │   └── windows
+│   │       ├── ConEMU_Prolog-Console.bat
+│   │       ├── Prolog-Console.bat
+│   │       ├── boolean_logic_tests.log
+│   │       └── hybrid_integration_test.log
+│   └── python
+│       └── windows
+│           └── ConEMU_winpython-Console.bat
+├── storage
+│   ├── database_schema.sql
+│   └── prolog
+│       ├── contextual_rdf.pl
+│       ├── rdf_prolog_bridge.pl
+│       └── rdf_store.py
+└── tests
+    ├── TEST_PLAN.md
+    ├── __init__.py
+    ├── __pycache__
+    │   ├── __init__.cpython-310.pyc
+    │   ├── test_integration.cpython-310-pytest-7.1.1.pyc
+    │   ├── test_knowledge.cpython-310-pytest-7.1.1.pyc
+    │   └── test_symbolic.cpython-310-pytest-7.1.1.pyc
+    ├── prolog
+    │   ├── debug_expand_to_sop.pl
+    │   ├── debug_semantic_equivalence.pl
+    │   ├── debug_semantic_equivalence_old.pl
+    │   ├── enhanced_integration_test.pl
+    │   ├── espresso_benchmark.pl
+    │   ├── espresso_integration_test.pl
+    │   ├── general_factoring_old.pl
+    │   ├── integration_test.pl
+    │   ├── maybe_delete
+    │   │   ├── analyze_complexity_debug.pl
+    │   │   ├── standalone_debug.pl
+    │   │   └── troubleshooting_hybird_test.md
+    │   ├── simplify_flow_debug.pl
+    │   ├── special_patterns_test.pl
+    │   ├── test_boolean_logic.pl
+    │   ├── test_enhanced_logic.pl
+    │   ├── test_fixed_hybrid.pl
+    │   ├── test_knowledge_rep.pl
+    │   ├── test_robust_hybrid.pl
+    │   └── verify_hybrid.pl
+    ├── test_context_micro.py
+    ├── test_integration.py
+    ├── test_knowledge.py
+    └── test_symbolic.py

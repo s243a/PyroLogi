@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+
+# Test runs write log files to the working directory
+*.log
+.pytest_cache/

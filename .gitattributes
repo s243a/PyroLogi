@@ -1,0 +1,6 @@
+# No line-ending conversion; files are stored exactly as written
+* -text
+
+# Batch files keep CRLF on checkout (cmd.exe can misbehave with LF)
+*.bat text eol=crlf
+*.cmd text eol=crlf
