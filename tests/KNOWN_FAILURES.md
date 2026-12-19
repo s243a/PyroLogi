@@ -47,12 +47,17 @@ value, so these showed as passes.
 - `help.` after `[init].` reaches SWI-Prolog's own `help/0`, not
   `help/prolog/help.pl`.
 
-## Python (14 of 36 fail)
+## Python
 
-`tests/test_symbolic.py` (11) and `tests/test_integration.py` (3):
-`core/symbolic_logic.py` still writes `and` / `or` / `not`, while
-`boolean_logic.pl` moved to `&`, `v` and `~` in May 2025, so Prolog
-raises a syntax error. `tests/test_knowledge.py` passes.
+All of `tests/test_symbolic.py`, `tests/test_integration.py`,
+`tests/test_knowledge.py` and `tests/test_python_bridge.py` pass (fixed Dec
+2026: the wrapper wrote `and` / `or` / `not`, which `boolean_logic.pl` stopped
+reading in May 2025, and called `subst/4`, `multi_subst/3`, `process/3`,
+`forall_in/4` and `exists_in/4`, which no core file defined; they now live in
+`core/prolog/python_bridge.pl`). `tests/test_fft_boolean.py` needs numpy.
+
+The rule-based `simplify/2` leaves `~true` and implications with a constant
+side alone; the Python bridge folds those constants itself.
 
 ## Not run
 

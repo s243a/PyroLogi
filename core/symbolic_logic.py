@@ -8,29 +8,39 @@ system for Boolean expression simplification and substitution.
 Requirements:
     - SWI-Prolog installed and in PATH
     - pyswip (pip install pyswip)
+
+Expressions go to Prolog in canonical prefix form (&(a, ~(b)), v(a, b),
+==>(a, b), <=>(a, b)) so they parse without operator declarations, and come
+back through write_canonical/1. The Prolog side is core/prolog/python_bridge.pl.
 """
 
 import os
+import re
 from typing import Dict, List, Union, Any
 from pyswip import Prolog
 
 # Initialize the Prolog engine
 prolog = Prolog()
 
-# Path to the Prolog file - adjust as needed
-PROLOG_FILE = os.path.join(os.path.dirname(__file__), "prolog", "boolean_logic.pl")
+_PLAIN_ATOM = re.compile(r"^[a-z][A-Za-z0-9_]*$")
 
-# Load Prolog function
+def quote_atom(name):
+    """Write a Python string as a Prolog atom, quoted when needed"""
+    name = str(name)
+    if _PLAIN_ATOM.match(name):
+        return name
+    escaped = name.replace("\\", "\\\\").replace("'", "\\'")
+    return f"'{escaped}'"
+
+# The Prolog side of this interface (it loads boolean_logic.pl itself)
+PROLOG_FILE = os.path.join(os.path.dirname(__file__), "prolog", "python_bridge.pl")
+
 def load_prolog():
-    """Load the Prolog program"""
-    if os.path.exists(PROLOG_FILE):
-        # Try using full path with explicit query
-        path = os.path.abspath(PROLOG_FILE).replace('\\', '/')
-        # Use double quotes for the path
-        query = f'consult("{path}")'
-        list(prolog.query(query))
-    else:
+    """Load the Prolog side of the Python interface"""
+    if not os.path.exists(PROLOG_FILE):
         raise FileNotFoundError(f"Prolog file not found: {PROLOG_FILE}")
+    path = os.path.abspath(PROLOG_FILE).replace('\\', '/')
+    list(prolog.query(f"use_module({quote_atom(path)})"))
 
 load_prolog()
 
@@ -69,7 +79,13 @@ class Var(Expr):
         return self.name
     
     def to_prolog(self):
-        return self.name
+        return quote_atom(self.name)
+
+    def __eq__(self, other):
+        return isinstance(other, Var) and other.name == self.name
+
+    def __hash__(self):
+        return hash(("var", self.name))
 
 class Const(Expr):
     """Constant expression (true or false)"""
@@ -85,6 +101,12 @@ class Const(Expr):
     def to_prolog(self):
         return self.value
 
+    def __eq__(self, other):
+        return isinstance(other, Const) and other.value == self.value
+
+    def __hash__(self):
+        return hash(("const", self.value))
+
 
 class And(Expr):
     """Conjunction expression"""
@@ -96,7 +118,7 @@ class And(Expr):
         return f"({self.left} & {self.right})"
     
     def to_prolog(self):
-        return f"({to_prolog_expr(self.left)} and {to_prolog_expr(self.right)})"  # Add back parentheses
+        return f"&({to_prolog_expr(self.left)}, {to_prolog_expr(self.right)})"
 
 class Or(Expr):
     """Disjunction expression"""
@@ -108,7 +130,7 @@ class Or(Expr):
         return f"({self.left} | {self.right})"
     
     def to_prolog(self):
-        return f"({to_prolog_expr(self.left)} or {to_prolog_expr(self.right)})"  # Add back parentheses
+        return f"v({to_prolog_expr(self.left)}, {to_prolog_expr(self.right)})"
 
 class Not(Expr):
     """Negation expression"""
@@ -116,14 +138,11 @@ class Not(Expr):
         self.expr = expr
     
     def __str__(self):
-        if isinstance(self.expr, (And, Or)):
-            return f"~({self.expr})"
+        # And, Or, Impl and Equiv already print their own parentheses
         return f"~{self.expr}"
     
     def to_prolog(self):
-        inner_prolog = to_prolog_expr(self.expr)
-        # Always wrap the negated expression in parentheses when converting to Prolog
-        return f"not({inner_prolog})"
+        return f"~({to_prolog_expr(self.expr)})"
 
 class Impl(Expr):
     """Implication expression"""
@@ -135,8 +154,7 @@ class Impl(Expr):
         return f"({self.left} -> {self.right})"
     
     def to_prolog(self):
-        return f"({to_prolog_expr(self.left)} impl {to_prolog_expr(self.right)})"
-# In the Expr base class (before the method definitions):
+        return f"==>({to_prolog_expr(self.left)}, {to_prolog_expr(self.right)})"
 
 class Equiv(Expr):
     """Equivalence expression"""
@@ -148,7 +166,7 @@ class Equiv(Expr):
         return f"({self.left} <-> {self.right})"
     
     def to_prolog(self):
-        return f"({to_prolog_expr(self.left)} equiv {to_prolog_expr(self.right)})"
+        return f"<=>({to_prolog_expr(self.left)}, {to_prolog_expr(self.right)})"
 
 class ForAll(Expr):
     """Universal quantification"""
@@ -178,161 +196,134 @@ class Exists(Expr):
         """Evaluate the existential quantification"""
         return exists_in(self.domain, self.var, self.expr)
 
-# Helper function to convert Python objects to Prolog strings
+# Helper function to convert Python objects to Prolog terms
 def to_prolog_expr(expr):
-    """Convert a Python expression to Prolog syntax"""
+    """Convert a Python expression to a canonical Prolog term (as text)"""
     if isinstance(expr, Expr):
         return expr.to_prolog()
-    elif expr is True:
-        return "true"
-    elif expr is False:
-        return "false"
-    elif isinstance(expr, str):
-        return expr
-    elif isinstance(expr, bool):
+    if isinstance(expr, bool):
         return "true" if expr else "false"
-    else:
-        return str(expr)
+    if isinstance(expr, str):
+        if expr in ("true", "false"):
+            return expr
+        return quote_atom(expr)
+    return quote_atom(str(expr))
 
-# Helper function to parse Prolog result back to Python objects
+# Parsing write_canonical/1 output back into Python objects
+_TOKEN = re.compile(r"""
+    \s*(?:
+      (?P<quoted>'(?:[^'\\]|\\.|'')*')
+    | (?P<name>[a-z][A-Za-z0-9_]*)
+    | (?P<symbol>[-+*/\\^<>=~:.?@#&$]+)
+    | (?P<number>-?\d+(?:\.\d+)?)
+    | (?P<punct>[(),\[\]|])
+    )""", re.VERBOSE)
+
+def _tokenize(text):
+    pos, tokens = 0, []
+    text = text.strip()
+    while pos < len(text):
+        m = _TOKEN.match(text, pos)
+        if not m or m.end() == pos:
+            raise ValueError(f"Cannot parse Prolog term at {pos}: {text!r}")
+        kind = m.lastgroup
+        value = m.group(kind)
+        if kind == "quoted":
+            value = re.sub(r"\\(.)", r"\1", value[1:-1].replace("''", "'"))
+            kind = "name"
+        tokens.append((kind, value))
+        pos = m.end()
+        while pos < len(text) and text[pos].isspace():
+            pos += 1
+    return tokens
+
+_BUILDERS = {
+    ("&", 2): lambda a: And(a[0], a[1]),
+    ("v", 2): lambda a: Or(a[0], a[1]),
+    ("~", 1): lambda a: Not(a[0]),
+    ("==>", 2): lambda a: Impl(a[0], a[1]),
+    ("<=>", 2): lambda a: Equiv(a[0], a[1]),
+}
+
+def _parse(tokens, i):
+    kind, value = tokens[i]
+    if kind not in ("name", "symbol", "number"):
+        raise ValueError(f"Unexpected token {value!r}")
+    i += 1
+    if i < len(tokens) and tokens[i] == ("punct", "("):
+        args, i = [], i + 1
+        while True:
+            arg, i = _parse(tokens, i)
+            args.append(arg)
+            if tokens[i] == ("punct", ","):
+                i += 1
+                continue
+            if tokens[i] == ("punct", ")"):
+                i += 1
+                break
+            raise ValueError(f"Expected , or ) but got {tokens[i][1]!r}")
+        builder = _BUILDERS.get((value, len(args)))
+        if builder is None:
+            raise ValueError(f"Unsupported Prolog functor {value}/{len(args)}")
+        return builder(args), i
+    if value in ("true", "false"):
+        return Const(value == "true"), i
+    return Var(value), i
+
 def from_prolog_expr(expr_str):
-    """Convert a Prolog expression string back to a Python object"""
-    # Handle constants and simple negations
-    if expr_str == "true":
-        return Const(True)
-    elif expr_str == "false":
-        return Const(False)
-    elif expr_str == "not false":
-        return Const(True)  # ~false = true
-    elif expr_str == "not true":
-        return Const(False)  # ~true = false
-    
-    # Check for Prolog-style function notation
-    if '(' in expr_str and expr_str.endswith(')'):
-        # Find the function name and arguments
-        func_name_end = expr_str.find('(')
-        func_name = expr_str[:func_name_end]
-        args_str = expr_str[func_name_end+1:-1]
-        
-        # Split arguments (handling nested expressions)
-        args = split_args(args_str)
-        
-        if func_name == "and" and len(args) == 2:
-            return And(from_prolog_expr(args[0]), from_prolog_expr(args[1]))
-        elif func_name == "or" and len(args) == 2:
-            return Or(from_prolog_expr(args[0]), from_prolog_expr(args[1]))
-        elif func_name == "not" and len(args) == 1:
-            return Not(from_prolog_expr(args[0]))
-        elif func_name == "impl" and len(args) == 2:
-            return Impl(from_prolog_expr(args[0]), from_prolog_expr(args[1]))
-        elif func_name == "equiv" and len(args) == 2:
-            return Equiv(from_prolog_expr(args[0]), from_prolog_expr(args[1]))
-    
-    # Handle infix notation (fallback)
-    elif expr_str.startswith("not "):
-        inner = expr_str[4:]
-        inner_expr = from_prolog_expr(inner)
-        # Handle special cases where not can be simplified immediately
-        if isinstance(inner_expr, Const):
-            if inner_expr.value == "true":
-                return Const(False)
-            elif inner_expr.value == "false":
-                return Const(True)
-        return Not(inner_expr)
-    elif " and " in expr_str:
-        left, right = expr_str.split(" and ", 1)
-        return And(from_prolog_expr(left), from_prolog_expr(right))
-    elif " or " in expr_str:
-        left, right = expr_str.split(" or ", 1)
-        return Or(from_prolog_expr(left), from_prolog_expr(right))
-    elif " impl " in expr_str:
-        left, right = expr_str.split(" impl ", 1)
-        return Impl(from_prolog_expr(left), from_prolog_expr(right))
-    elif " equiv " in expr_str:
-        left, right = expr_str.split(" equiv ", 1)
-        return Equiv(from_prolog_expr(left), from_prolog_expr(right))
-    
-    # Default to variable
-    return Var(expr_str)
-def split_args(args_str):
-    """Split argument string respecting nested parentheses"""
-    args = []
-    current_arg = ""
-    paren_count = 0
-    
-    for char in args_str:
-        if char == '(':
-            paren_count += 1
-        elif char == ')':
-            paren_count -= 1
-        elif char == ',' and paren_count == 0:
-            args.append(current_arg.strip())
-            current_arg = ""
-            continue
-        
-        current_arg += char
-    
-    if current_arg:
-        args.append(current_arg.strip())
-    
-    return args
-    
+    """Convert canonical Prolog text (write_canonical/1) to a Python object"""
+    if isinstance(expr_str, bytes):
+        expr_str = expr_str.decode("utf-8")
+    tokens = _tokenize(expr_str)
+    result, i = _parse(tokens, 0)
+    if i != len(tokens):
+        raise ValueError(f"Trailing text in Prolog term: {expr_str!r}")
+    return result
+
+def _bindings(var_dict):
+    pairs = [f"{quote_atom(var)}={to_prolog_expr(val)}" for var, val in var_dict.items()]
+    return "[" + ", ".join(pairs) + "]"
+
+def _run(goal):
+    """Run python_bridge:Goal binding R, and return R parsed"""
+    query = f"python_bridge:{goal}, python_bridge:canonical_string(R, S)"
+    result = list(prolog.query(query))
+    if not result:
+        raise RuntimeError(f"Prolog query failed: {query}")
+    return from_prolog_expr(result[0]["S"])
+
 # Core functions that interact with Prolog
 def simplify(expr):
     """Simplify a logical expression"""
-    query = f"simplify({to_prolog_expr(expr)}, X)"
-    result = list(prolog.query(query))
-    if result:
-        return from_prolog_expr(result[0]["X"])
-    return expr
+    return _run(f"py_simplify({to_prolog_expr(expr)}, R)")
 
 def substitute(expr, var_dict):
-    """Substitute variables in an expression"""
-    if isinstance(var_dict, dict):
-        items = list(var_dict.items())
-        if len(items) == 1:
-            var, val = items[0]
-            query = f"subst({to_prolog_expr(expr)}, {var}, {to_prolog_expr(val)}, X)"
-            result = list(prolog.query(query))
-            if result:
-                return from_prolog_expr(result[0]["X"])
-        else:
-            subst_list = [f"{var}={to_prolog_expr(val)}" for var, val in items]
-            subst_str = "[" + ", ".join(subst_list) + "]"
-            query = f"multi_subst({to_prolog_expr(expr)}, {subst_str}, X)"
-            result = list(prolog.query(query))
-            if result:
-                return from_prolog_expr(result[0]["X"])
-    return expr
+    """Substitute variables in an expression (no simplification)"""
+    if not var_dict:
+        return expr
+    return _run(f"multi_subst({to_prolog_expr(expr)}, {_bindings(var_dict)}, R)")
 
 def process(expr, var_dict):
     """Substitute and simplify in one step"""
-    if isinstance(var_dict, dict):
-        subst_list = [f"{var}={to_prolog_expr(val)}" for var, val in var_dict.items()]
-        subst_str = "[" + ", ".join(subst_list) + "]"
-        query = f"process({to_prolog_expr(expr)}, {subst_str}, X)"
-        result = list(prolog.query(query))
-        if result:
-            return from_prolog_expr(result[0]["X"])
-    return expr
+    return _run(f"process({to_prolog_expr(expr)}, {_bindings(var_dict or {})}, R)")
+
+def _quantify(pred, domain, var, expr):
+    domain_str = "[" + ", ".join(to_prolog_expr(val) for val in domain) + "]"
+    result = _run(f"{pred}({domain_str}, {quote_atom(var)}, {to_prolog_expr(expr)}, R)")
+    if isinstance(result, Const):
+        return result.value == "true"
+    return result
 
 def forall_in(domain, var, expr):
-    """Universal quantification over a finite domain"""
-    domain_str = "[" + ", ".join([to_prolog_expr(val) for val in domain]) + "]"
-    query = f"forall_in({domain_str}, {var}, {to_prolog_expr(expr)}, X)"
-    result = list(prolog.query(query))
-    if result:
-        return result[0]["X"] == "true"
-    return False
+    """Universal quantification over a finite domain.
+
+    Returns True or False, or the simplified conjunction of the instances
+    when it still has free variables."""
+    return _quantify("forall_in", domain, var, expr)
 
 def exists_in(domain, var, expr):
-    """Existential quantification over a finite domain"""
-    domain_str = "[" + ", ".join([to_prolog_expr(val) for val in domain]) + "]"
-    query = f"exists_in({domain_str}, {var}, {to_prolog_expr(expr)}, X)"
-    result = list(prolog.query(query))
-    if result:
-        return result[0]["X"] == "true"
-    return False
+    """Existential quantification over a finite domain (see forall_in)"""
+    return _quantify("exists_in", domain, var, expr)
 
 # Convenience constructors
 def TRUE():
