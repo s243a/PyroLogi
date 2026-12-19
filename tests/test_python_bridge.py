@@ -74,7 +74,7 @@ def test_awkward_names_are_quoted():
         assert str(simplify(V(name) & V(name))) == name
 
 
-@pytest.mark.parametrize("name", ["new\nline", "back\\slash", "it's", "tab\there",
+@pytest.mark.parametrize("name", ["new\nline", "a\n", "\na", "back\\slash", "it's", "tab\there",
                                   "both \\ and ' and \n", "bell\a", "del\x7f", "ünï", "\\x41\\"])
 def test_names_round_trip_losslessly(name):
     # Prolog writes these back with escapes (\n, \\, \', \xHH\); each must
@@ -101,6 +101,7 @@ def test_quote_atom():
     assert quote_atom("Abc") == "'Abc'"
     assert quote_atom("it's") == "'it\\'s'"
     assert quote_atom("a\nb") == "'a\\xa\\b'"
+    assert quote_atom("a\n") == "'a\\xa\\'"   # $ would match before a final newline
 
 
 def test_parse_canonical_text():

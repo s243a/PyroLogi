@@ -22,7 +22,7 @@ from pyswip import Prolog
 # Initialize the Prolog engine
 prolog = Prolog()
 
-_PLAIN_ATOM = re.compile(r"^[a-z][A-Za-z0-9_]*$")
+_PLAIN_ATOM = re.compile(r"[a-z][A-Za-z0-9_]*")   # used with fullmatch
 
 def quote_atom(name):
     """Write a Python string as a Prolog atom, quoted when needed.
@@ -30,7 +30,7 @@ def quote_atom(name):
     Inside the quotes, backslash and quote are escaped and every other
     control character is written as a hex escape, so any string round-trips."""
     name = str(name)
-    if _PLAIN_ATOM.match(name):
+    if _PLAIN_ATOM.fullmatch(name):
         return name
     out = []
     for ch in name:
