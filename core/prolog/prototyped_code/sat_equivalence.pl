@@ -2,8 +2,19 @@
 % Author: Claude
 % Date: May 15, 2025
 
+% A prototype for small formulas: CNF conversion distributes OR over AND,
+% which can grow exponentially, so it isn't wired into the default
+% equivalence checks. Load it explicitly:
+%   ?- use_module(core/prolog/prototyped_code/sat_equivalence).
+
 % Enable UTF-8 encoding
 :- encoding(utf8).
+
+:- module(sat_equivalence, [
+    sat_equivalent/2,         % sat_equivalent(+Expr1, +Expr2)
+    sat_solver/1,             % sat_solver(+Expr): Expr is satisfiable
+    sat_equivalence_demo/0
+]).
 
 % Import boolean_operators for operator definitions, but not semantic equivalence
 :- use_module('../boolean_operators.pl', [

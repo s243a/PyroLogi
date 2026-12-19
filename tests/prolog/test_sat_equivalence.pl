@@ -2,13 +2,17 @@
 %
 % Run from the repository root:
 %   swipl -g run_tests -t halt tests/prolog/test_sat_equivalence.pl
+%
+% init.pl (the normal entry point) is loaded first, to check that this
+% module and plunit can be loaded together.
 
 :- encoding(utf8).
 
-:- use_module('../../core/prolog/boolean_operators').
-:- ensure_loaded('../../core/prolog/prototyped_code/sat_equivalence.pl').
 :- use_module(library(plunit)).
-:- use_module(library(random)).
+:- ensure_loaded('../../init.pl').
+:- use_module('../../core/prolog/boolean_operators').
+:- use_module('../../core/prolog/prototyped_code/sat_equivalence').
+:- use_module(library(random), [random_member/2, set_random/1]).  % not maybe/2
 
 % ---------------------------------------------------------------------
 % Reference: evaluate an expression over atoms a, b, c by brute force.
@@ -51,6 +55,10 @@ rand_expr(D, E) :-
     ).
 
 :- begin_tests(sat_equivalence).
+
+test(plunit_keeps_run_tests) :-
+    predicate_property(user:run_tests, imported_from(plunit)).
+
 
 test(de_morgan) :- sat_equivalent(~(a & b), ~a v ~b).
 test(distribution) :- sat_equivalent(a & (b v c), (a & b) v (a & c)).
