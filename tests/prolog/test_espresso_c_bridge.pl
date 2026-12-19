@@ -100,7 +100,7 @@ test(pla_text) :-
 
 test(pla_labels_for_awkward_names) :-
     expr_to_pla('Has Wings' & x, ['Has Wings', x], T),
-    sub_string(T, _, _, _, ".ilb x1 x\n").
+    once(sub_string(T, _, _, _, ".ilb x1 x\n")).
 
 test(read_cover) :-
     pla_to_expr(".i 3\n.o 1\n.p 2\n1-0 1\n-1- 1\n.e\n", [a, b, c], E),
