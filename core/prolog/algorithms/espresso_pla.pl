@@ -252,6 +252,13 @@ read_cover([Line|Lines], N, H, Acc, Cubes) :-
 
 directive(Key, Args, Line, N, H, H1, Acc, Lines, Cubes) :-
     (   Key == ".e" ; Key == ".end" ), !,
+    (   Args == [] -> true
+    ;   bad_cover(format("arguments after the end marker: ~s", [Line]))
+    ),
+    (   member(After, Lines), After \== "", \+ sub_string(After, 0, 1, _, "#")
+    ->  bad_cover(format("text after the end marker: ~s", [After]))
+    ;   true
+    ),
     (   H.i == none -> bad_cover("no .i line") ; true ),
     (   H.o == none -> bad_cover("no .o line") ; true ),
     length(Acc, Count),
@@ -279,10 +286,18 @@ directive(".p", [A], Line, N, H, H1, Acc, Lines, Cubes) :- !,
     ),
     H1 = H.put(p, P),
     read_cover(Lines, N, H1, Acc, Cubes).
-directive(Key, _, Line, N, H, H, Acc, Lines, Cubes) :-
-    (   memberchk(Key, [".ilb", ".ob", ".type", ".phase", ".pair", ".symbolic"])
+% Only what espresso writes for the PLA espresso_pla sends: names, and the
+% f/fd output types. Directives that change what the cubes mean (.phase,
+% .pair, .symbolic, other .type values, ...) are rejected, not ignored.
+directive(".type", [T], Line, N, H, H, Acc, Lines, Cubes) :- !,
+    (   memberchk(T, ["f", "fd"])
     ->  read_cover(Lines, N, H, Acc, Cubes)
-    ;   bad_cover(format("unexpected directive: ~s", [Line]))
+    ;   bad_cover(format("unsupported output type: ~s", [Line]))
+    ).
+directive(Key, _, Line, N, H, H, Acc, Lines, Cubes) :-
+    (   memberchk(Key, [".ilb", ".ob"])
+    ->  read_cover(Lines, N, H, Acc, Cubes)
+    ;   bad_cover(format("unsupported directive: ~s", [Line]))
     ).
 
 bad_cover(format(Fmt, Args)) :- !,

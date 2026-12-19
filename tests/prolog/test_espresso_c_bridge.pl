@@ -129,6 +129,19 @@ bad_cover_text("1- 1\n.i 2\n.o 1\n.e\n").               % cube before .i
 bad_cover_text(".o 1\n.e\n").                            % no .i
 bad_cover_text(".i 2\n.o 1\n.mv 2 0\n.e\n").            % unknown directive
 bad_cover_text("espresso: some error\n").
+bad_cover_text(".i 2\n.o 1\n.phase 0\n1- 1\n.e\n").       % cubes would be the OFF-set
+bad_cover_text(".i 2\n.o 1\n.pair 1 (a b)\n1- 1\n.e\n").
+bad_cover_text(".i 2\n.o 1\n.symbolic a b ;\n1- 1\n.e\n").
+bad_cover_text(".i 2\n.o 1\n.type fr\n1- 1\n.e\n").        % ON- and OFF-set rows
+bad_cover_text(".i 2\n.o 1\n1- 1\n.e extra\n").
+bad_cover_text(".i 2\n.o 1\n1- 1\n.e\n-1 1\n").            % cube after the end
+bad_cover_text(".i 2 3\n.o 1\n1- 1\n.e\n").
+
+test(accepted_cover_forms) :-
+    pla_to_expr(".i 2\n.o 1\n.ilb a b\n.ob f\n.type fd\n.p 1\n1- 1\n.end\n# done\n\n", [a, b], E1),
+    E1 == a,
+    pla_to_expr("# comment\n.i 2\n.o 1\n.type f\n-0 1\n.e\n", [a, b], E2),
+    E2 == ~b.
 
 test(constants_skip_espresso) :-
     % no variables, an empty ON-set and a full ON-set never reach espresso
