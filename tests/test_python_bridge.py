@@ -74,10 +74,33 @@ def test_awkward_names_are_quoted():
         assert str(simplify(V(name) & V(name))) == name
 
 
+@pytest.mark.parametrize("name", ["new\nline", "back\\slash", "it's", "tab\there",
+                                  "both \\ and ' and \n", "bell\a", "del\x7f", "ünï", "\\x41\\"])
+def test_names_round_trip_losslessly(name):
+    # Prolog writes these back with escapes (\n, \\, \', \xHH\); each must
+    # decode to the same name, not drop the backslash.
+    expr = V(name) & V("b")
+    back = substitute(expr, {"b": TRUE()})
+    assert isinstance(back.left, Var)
+    assert back.left.name == name
+
+
+def test_unknown_escape_is_rejected():
+    with pytest.raises(ValueError):
+        from_prolog_expr("'a\\qb'")
+
+
+def test_true_and_false_are_not_variable_names():
+    for name in ("true", "false"):
+        with pytest.raises(ValueError):
+            V(name)
+
+
 def test_quote_atom():
     assert quote_atom("abc") == "abc"
     assert quote_atom("Abc") == "'Abc'"
     assert quote_atom("it's") == "'it\\'s'"
+    assert quote_atom("a\nb") == "'a\\xa\\b'"
 
 
 def test_parse_canonical_text():
@@ -162,6 +185,7 @@ def test_process_with_full_assignment_is_constant(expr):
 
 def test_forall_and_exists_constant():
     x = V("x")
+    # Constant results come back as Python booleans
     assert forall_in([True, False], "x", x | ~x) is True
     assert forall_in([True, False], "x", x) is False
     assert exists_in([True, False], "x", x & ~x) is False
@@ -172,7 +196,9 @@ def test_forall_and_exists_constant():
 
 
 def test_forall_with_free_variable_stays_symbolic():
+    # With another variable free, the result is a residual expression
     x, y = V("x"), V("y")
+    assert isinstance(forall_in([True, False], "x", x | y), Var)
     # forall x in {true,false}: (x v y)  ==  y
     assert str(forall_in([True, False], "x", x | y)) == "y"
     # exists x in {true,false}: (x & y)  ==  y

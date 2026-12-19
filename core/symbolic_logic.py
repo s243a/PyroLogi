@@ -25,12 +25,24 @@ prolog = Prolog()
 _PLAIN_ATOM = re.compile(r"^[a-z][A-Za-z0-9_]*$")
 
 def quote_atom(name):
-    """Write a Python string as a Prolog atom, quoted when needed"""
+    """Write a Python string as a Prolog atom, quoted when needed.
+
+    Inside the quotes, backslash and quote are escaped and every other
+    control character is written as a hex escape, so any string round-trips."""
     name = str(name)
     if _PLAIN_ATOM.match(name):
         return name
-    escaped = name.replace("\\", "\\\\").replace("'", "\\'")
-    return f"'{escaped}'"
+    out = []
+    for ch in name:
+        if ch == "\\":
+            out.append("\\\\")
+        elif ch == "'":
+            out.append("\\'")
+        elif ord(ch) < 0x20 or ord(ch) == 0x7f:
+            out.append(f"\\x{ord(ch):x}\\")
+        else:
+            out.append(ch)
+    return "'" + "".join(out) + "'"
 
 # The Prolog side of this interface (it loads boolean_logic.pl itself)
 PROLOG_FILE = os.path.join(os.path.dirname(__file__), "prolog", "python_bridge.pl")
@@ -71,8 +83,11 @@ class Expr:
         return Impl(self, other)
     
 class Var(Expr):
-    """Variable expression"""
+    """Variable expression. The names true and false are reserved for the
+    constants (use TRUE() and FALSE())."""
     def __init__(self, name):
+        if name in ("true", "false"):
+            raise ValueError(f"{name!r} is a constant, not a variable name; use TRUE() or FALSE()")
         self.name = name
     
     def __str__(self):
@@ -212,12 +227,44 @@ def to_prolog_expr(expr):
 # Parsing write_canonical/1 output back into Python objects
 _TOKEN = re.compile(r"""
     \s*(?:
-      (?P<quoted>'(?:[^'\\]|\\.|'')*')
-    | (?P<name>[a-z][A-Za-z0-9_]*)
+      (?P<quoted>'(?:[^'\\]|\\x[0-9a-fA-F]+\\|\\[0-7]+\\|\\.|'')*')
+    | (?P<name>[^\W\d_A-Z]\w*)
     | (?P<symbol>[-+*/\\^<>=~:.?@#&$]+)
     | (?P<number>-?\d+(?:\.\d+)?)
     | (?P<punct>[(),\[\]|])
     )""", re.VERBOSE)
+
+_SIMPLE_ESCAPES = {"n": "\n", "t": "\t", "r": "\r", "a": "\a", "b": "\b",
+                   "f": "\f", "v": "\v", "e": "\x1b", "s": " ",
+                   "\\": "\\", "'": "'", '"': '"', "`": "`"}
+_NUMERIC_ESCAPE = re.compile(r"x([0-9a-fA-F]+)\\|([0-7]+)\\")
+
+def _unquote(body):
+    """Decode the inside of a quoted SWI-Prolog atom, escapes included.
+
+    An escape this doesn't know raises ValueError instead of changing the name."""
+    out, i = [], 0
+    while i < len(body):
+        ch = body[i]
+        if ch == "'" and body[i + 1:i + 2] == "'":
+            out.append("'")
+            i += 2
+        elif ch != "\\":
+            out.append(ch)
+            i += 1
+        else:
+            m = _NUMERIC_ESCAPE.match(body, i + 1)
+            nxt = body[i + 1:i + 2]
+            if m:
+                code = int(m.group(1), 16) if m.group(1) else int(m.group(2), 8)
+                out.append(chr(code))
+                i = m.end()
+            elif nxt in _SIMPLE_ESCAPES:
+                out.append(_SIMPLE_ESCAPES[nxt])
+                i += 2
+            else:
+                raise ValueError(f"Unsupported escape in Prolog atom: {body!r}")
+    return "".join(out)
 
 def _tokenize(text):
     pos, tokens = 0, []
@@ -229,7 +276,7 @@ def _tokenize(text):
         kind = m.lastgroup
         value = m.group(kind)
         if kind == "quoted":
-            value = re.sub(r"\\(.)", r"\1", value[1:-1].replace("''", "'"))
+            value = _unquote(value[1:-1])
             kind = "name"
         tokens.append((kind, value))
         pos = m.end()
@@ -315,14 +362,18 @@ def _quantify(pred, domain, var, expr):
     return result
 
 def forall_in(domain, var, expr):
-    """Universal quantification over a finite domain.
+    """Two-valued universal quantification over a finite domain.
 
-    Returns True or False, or the simplified conjunction of the instances
-    when it still has free variables."""
+    Returns True or False when every instance is constant. When another
+    variable stays free it returns an expression instead (the simplified
+    conjunction of the instances), so check the type. This is separate from
+    the three-valued (K3) forall_kb/exists_kb in integration.pl."""
     return _quantify("forall_in", domain, var, expr)
 
 def exists_in(domain, var, expr):
-    """Existential quantification over a finite domain (see forall_in)"""
+    """Two-valued existential quantification over a finite domain.
+
+    Returns True, False, or a residual expression (see forall_in)."""
     return _quantify("exists_in", domain, var, expr)
 
 # Convenience constructors
