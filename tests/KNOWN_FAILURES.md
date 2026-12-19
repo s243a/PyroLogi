@@ -58,4 +58,16 @@ raises a syntax error. `tests/test_knowledge.py` passes.
 
 - `core/prolog/algorithms/rules/FFT/python_test*.pl` need `library(janus)`
   (SWI-Prolog 9.1+) and hard-code a WinPython path.
-- `core/espresso_python.py` (needs pyeda) and the Espresso C bridge.
+
+## Espresso
+
+The C bridge (`tests/prolog/test_espresso_c_bridge.pl`) and the PyEDA bridge
+(`tests/test_espresso_bridges.py`) pass since Dec 2026; before that the C
+bridge returned its input unchanged and the PyEDA bridge garbled names and
+output. Both need tools that aren't installed by default (the `espresso`
+program, pyeda), and skip their tests without them.
+
+The pure-Prolog Espresso (`espresso_prolog.pl`'s default `prolog`
+implementation) gives wrong answers: on the 15 non-empty two-variable
+functions it returns `true` for 6, for example `(~a & b) v (a & ~b)`. Use
+`set_espresso_implementation(c_bridge)` where Espresso's answer matters.
