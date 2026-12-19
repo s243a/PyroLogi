@@ -32,18 +32,31 @@
     % Method selection utilities
     extract_relevant_variables/3,         % extract_relevant_variables(+LeftExpr, +RightExpr, -Variables)
     
-    % Testing and validation
-    run_tests/0,                          % run_tests
+    % Testing and validation (named so it doesn't replace plunit's run_tests/0)
+    disagreement_demo/0,                  % disagreement_demo
     test_equivalence/3                    % test_equivalence(+Name, +Expr1, +Expr2)
 ]).
 
 % Import from existing modules
 :- use_module('../boolean_operators').
 :- use_module('DNF_boolean_forms', [
-    to_dnf/2,
-    extract_or_terms/2,
-    extract_and_literals/2
+    to_dnf/2
 ]).
+
+% DNF_boolean_forms doesn't export (or define) these two, so they live here.
+% extract_or_terms(+DNF, -Terms): the disjuncts of X v Y v ...
+extract_or_terms(X v Y, Terms) :- !,
+    extract_or_terms(X, TX),
+    extract_or_terms(Y, TY),
+    append(TX, TY, Terms).
+extract_or_terms(Term, [Term]).
+
+% extract_and_literals(+Term, -Literals): the conjuncts of X & Y & ...
+extract_and_literals(X & Y, Literals) :- !,
+    extract_and_literals(X, LX),
+    extract_and_literals(Y, LY),
+    append(LX, LY, Literals).
+extract_and_literals(Literal, [Literal]).
 
 % Import truth_table_equivalence if available
 :- catch(
@@ -69,7 +82,7 @@
 :- assertz(method_selection_config([
     truth_table_threshold(10),    % Use truth tables for up to 10 variables
     bdd_threshold(20),            % Use BDDs for up to 20 variables
-    enable_pattern_recognition(true),  % Enable pattern recognition optimizations
+    enable_pattern_recognition(false), % Enable pattern recognition optimizations
     enable_algebraic_simplification(true), % Enable advanced algebraic simplification
     verbose_output(false)         % Enable/disable detailed output
 ])).
@@ -98,7 +111,9 @@ verbose_output(_).
 % Main Entry Points
 % ----------------------
 
-% Main entry point - check if two expressions are semantically equivalent
+% Main entry point - check if two expressions are semantically equivalent.
+% Succeeds only when equivalence is proven. Failure means "not proven",
+% not "different": the check can miss equivalent pairs.
 disagreement_semantically_equal(Expr1, Expr2) :-
     verbose_output('Starting disagreement semantic equality check'),
     verbose_output(format('Comparing: ~w and ~w', [Expr1, Expr2])),
@@ -207,11 +222,15 @@ disagreement_set_equivalent(DisagreementSet, Result) :-
     method_selection_config(Config),
     memberchk(enable_pattern_recognition(PatternFlag), Config),
     
-    (PatternFlag == true,
-     try_simplify_disagreement(LeftExpr, RightExpr) ->
-        verbose_output('Pattern recognition identified equivalence'),
-        Result = true  % Simplified check shows equivalence
-    ;
+    % The pattern shortcut compares only the differing parts, so it is never
+    % a proof (it called a & b equivalent to a v b): at most a hint, and the
+    % check below always runs.
+    (   PatternFlag == true,
+        try_simplify_disagreement(LeftExpr, RightExpr)
+    ->  verbose_output('Pattern recognition suggests equivalence; checking it')
+    ;   true
+    ),
+    (
         % If pattern recognition fails or is disabled, select a method based on complexity
         verbose_output('Selecting method based on complexity'),
         
@@ -315,8 +334,9 @@ find_disagreement_set(Expr1, Expr2, DisagreementSet) :-
          )),
         Error,
         (verbose_output(format('Error in DNF conversion: ~w', [Error])),
-         % Return empty disagreement set on error
-         DisagreementSet = [])
+         % An error proves nothing: an empty set here would read as
+         % "equivalent", so fail (undetermined) instead.
+         fail)
     ).
 
 % Partition the disagreement set into left and right parts
@@ -681,12 +701,10 @@ build_sop_from_terms([Term|Rest], Term v RestExpr) :-
 
 % Check if two term sets are equal (ignoring order and using semantic equivalence)
 term_sets_equal(Terms1, Terms2) :-
-    length(Terms1, Len1),
-    length(Terms2, Len2),
-    Len1 == Len2,  % Must have same number of terms
-    
-    % Check that each term in Terms1 has an equivalent in Terms2
-    \+ (member(Term1, Terms1), \+ member_equivalent(Term1, Terms2)).
+    % Same set of terms both ways. Comparing counts plus one direction
+    % called [~a, ~a] and [c, ~a] equal.
+    \+ (member(Term1, Terms1), \+ member_equivalent(Term1, Terms2)),
+    \+ (member(Term2, Terms2), \+ member_equivalent(Term2, Terms1)).
 
 % Check if a term is equivalent to a member of a list
 % This handles cases where terms might be syntactically different but semantically equivalent
@@ -808,7 +826,7 @@ test_equivalence(Name, Expr1, Expr2) :-
     ).
 
 % Run several test cases to demonstrate the functionality
-run_tests :-
+disagreement_demo :-
     % Configure for testing
     configure_method_selection([
         truth_table_threshold(10),
@@ -873,5 +891,5 @@ run_tests :-
 
 % Initialization
 :- initialization((
-    run_tests_on_load(true) -> run_tests ; true
+    run_tests_on_load(true) -> disagreement_demo ; true
 )).
