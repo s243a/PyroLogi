@@ -32,8 +32,8 @@
     % Method selection utilities
     extract_relevant_variables/3,         % extract_relevant_variables(+LeftExpr, +RightExpr, -Variables)
     
-    % Testing and validation
-    run_tests/0,                          % run_tests
+    % Testing and validation (named so it doesn't replace plunit's run_tests/0)
+    disagreement_demo/0,                  % disagreement_demo
     test_equivalence/3                    % test_equivalence(+Name, +Expr1, +Expr2)
 ]).
 
@@ -111,7 +111,9 @@ verbose_output(_).
 % Main Entry Points
 % ----------------------
 
-% Main entry point - check if two expressions are semantically equivalent
+% Main entry point - check if two expressions are semantically equivalent.
+% Succeeds only when equivalence is proven. Failure means "not proven",
+% not "different": the check can miss equivalent pairs.
 disagreement_semantically_equal(Expr1, Expr2) :-
     verbose_output('Starting disagreement semantic equality check'),
     verbose_output(format('Comparing: ~w and ~w', [Expr1, Expr2])),
@@ -220,11 +222,15 @@ disagreement_set_equivalent(DisagreementSet, Result) :-
     method_selection_config(Config),
     memberchk(enable_pattern_recognition(PatternFlag), Config),
     
-    (PatternFlag == true,
-     try_simplify_disagreement(LeftExpr, RightExpr) ->
-        verbose_output('Pattern recognition identified equivalence'),
-        Result = true  % Simplified check shows equivalence
-    ;
+    % The pattern shortcut compares only the differing parts, so it is never
+    % a proof (it called a & b equivalent to a v b): at most a hint, and the
+    % check below always runs.
+    (   PatternFlag == true,
+        try_simplify_disagreement(LeftExpr, RightExpr)
+    ->  verbose_output('Pattern recognition suggests equivalence; checking it')
+    ;   true
+    ),
+    (
         % If pattern recognition fails or is disabled, select a method based on complexity
         verbose_output('Selecting method based on complexity'),
         
@@ -820,7 +826,7 @@ test_equivalence(Name, Expr1, Expr2) :-
     ).
 
 % Run several test cases to demonstrate the functionality
-run_tests :-
+disagreement_demo :-
     % Configure for testing
     configure_method_selection([
         truth_table_threshold(10),
@@ -885,5 +891,5 @@ run_tests :-
 
 % Initialization
 :- initialization((
-    run_tests_on_load(true) -> run_tests ; true
+    run_tests_on_load(true) -> disagreement_demo ; true
 )).
