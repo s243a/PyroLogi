@@ -5,12 +5,16 @@
 %   swipl -g run_tests -t halt tests/prolog/test_enhanced_branching_demo.pl
 %
 % Every rewrite the demo proposes must keep the expression's truth table.
+% init.pl (the normal entry point) is loaded first, to check that the demo
+% and plunit can be loaded together.
 
 :- encoding(utf8).
 
 :- use_module(library(plunit)).
-:- use_module(library(random)).
-:- ensure_loaded('../../core/prolog/prototyped_code/enhanced_branching_demo.pl').
+:- use_module(library(process)).
+:- ensure_loaded('../../init.pl').
+:- use_module(library(random), [random_member/2, set_random/1]).  % not maybe/2
+:- use_module('../../core/prolog/prototyped_code/enhanced_branching_demo').
 
 % Reference: same truth table over every atom in either expression.
 ref_eval(V, Env, B) :- atom(V), !, memberchk(V-B, Env).
@@ -37,6 +41,20 @@ rand_expr(D, E) :-
     ).
 
 :- begin_tests(enhanced_branching_demo).
+
+test(plunit_keeps_run_tests) :-
+    predicate_property(user:run_tests, imported_from(plunit)).
+
+% Loaded on its own in a fresh process, the demo leaves user's operator
+% table alone (its ~, & and v are module-local).
+test(operators_stay_in_module, Status == exit(0)) :-
+    module_property(enhanced_branching_demo, file(File)),
+    format(atom(Load), 'use_module(~q)', [File]),
+    process_create(path(swipl),
+                   ['-q', '-g', Load, '-g',
+                    '( current_op(_, _, user:v) -> halt(1) ; halt(0) )'],
+                   [process(Pid)]),
+    process_wait(Pid, Status).
 
 % The demo's own five cases: the expected answer, and equivalent to the input.
 test(demo_cases, Misses == []) :-

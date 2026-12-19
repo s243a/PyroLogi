@@ -5,8 +5,20 @@
 % This is a standalone demo that shows enhanced branching solving the cases
 % that standard branching was failing on.
 
+:- encoding(utf8).
+
+:- module(enhanced_branching_demo, [
+    run_enhanced_branching_demo/0,
+    demo_enhanced_branching/2,        % demo_enhanced_branching(+Expr, -Result)
+    demo_get_all_simplifications/2,   % demo_get_all_simplifications(+Expr, -Branches)
+    demo_test_case/4,
+    demo_expr_size/2
+]).
+
 % ----------------------
 % Essential Operator Definitions (for true standalone operation)
+% These are local to this module, so loading the demo can't change how
+% other files parse.
 % ----------------------
 
 % Define the boolean operators with proper precedence
