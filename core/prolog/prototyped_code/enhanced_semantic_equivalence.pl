@@ -15,7 +15,8 @@
 :- use_module('../algorithms/alternative/canonical_boolean_forms',
               [canonical_semantically_equal/2, to_canonical_form/2]).
 :- use_module('../algorithms/truth_table_equivalence', [truth_table_equivalent/2]).
-:- ensure_loaded('../algorithms/disagreement_equivalence').
+:- use_module('../algorithms/disagreement_equivalence',
+              [disagreement_semantically_equal/2, show_disagreement_analysis/2]).
 
 % Define predicates properly to avoid warnings
 :- dynamic enhanced_semantically_equivalent/2.
@@ -41,12 +42,7 @@ enhanced_semantically_equivalent(Expr1, Expr2) :-
 
 % Then try disagreement analysis as a fallback
 enhanced_semantically_equivalent(Expr1, Expr2) :-
-    % Use disagreement analysis
-    catch(
-        disagreement_semantically_equal(Expr1, Expr2),
-        _,  % Ignore any errors
-        fail
-    ).
+    disagreement_semantically_equal(Expr1, Expr2).
 
 % Version that reports which method succeeded
 enhanced_semantically_equivalent(Expr1, Expr2, Method) :-
@@ -73,14 +69,10 @@ enhanced_semantically_equivalent(Expr1, Expr2, Method) :-
     ).
 
 enhanced_semantically_equivalent(Expr1, Expr2, Method) :-
-    % Try disagreement analysis
-    catch(
-        (find_disagreement_set(Expr1, Expr2, DisagreementSet),
-         disagreement_set_equivalent(DisagreementSet), !,
-         Method = disagreement_analysis),
-        _,
-        fail
-    ).
+    % Try disagreement analysis through its public checker. Not wrapped in
+    % catch/3: an error here is a bug to see, not a "no".
+    disagreement_semantically_equal(Expr1, Expr2), !,
+    Method = disagreement_analysis.
 
 % Provide a detailed explanation of the equivalence check
 explain_equivalence(Expr1, Expr2) :-

@@ -3,17 +3,20 @@
 % brute-force truth tables.
 %
 % Run from the repository root:
-%   swipl -g plunit:run_tests -t halt tests/prolog/test_enhanced_semantic_equivalence.pl
-% (plunit:, because DNF_boolean_forms_v2.pl, loaded on the way, defines
-% its own run_tests/0 in user.)
+%   swipl -g run_tests -t halt tests/prolog/test_enhanced_semantic_equivalence.pl
+%
+% init.pl (the normal entry point) is loaded first, to check that this
+% module and plunit can be loaded together. Errors aren't caught: a crash
+% fails a test instead of passing as "not equivalent".
 
 :- encoding(utf8).
 
+:- use_module(library(plunit)).
+:- ensure_loaded('../../init.pl').
 :- use_module('../../core/prolog/boolean_operators').
 :- load_files('../../core/prolog/prototyped_code/enhanced_semantic_equivalence.pl',
               [silent(true)]).
-:- use_module(library(plunit)).
-:- use_module(library(random)).
+:- use_module(library(random), [random_member/2, set_random/1]).  % not maybe/2
 
 % ---------------------------------------------------------------------
 % Reference: evaluate an expression over atoms a, b, c by brute force.
@@ -55,7 +58,15 @@ rand_expr(D, E) :-
         ; E = (X <=> Y) )
     ).
 
-es_equal(X, Y) :- catch(enhanced_semantically_equivalent(X, Y), _, fail), !.
+es_equal(X, Y) :- enhanced_semantically_equivalent(X, Y), !.
+
+% v1 v v2 v ... v vN against the same disjunction in reverse order.
+reversed_disjunction(N, X, Y) :-
+    numlist(1, N, Is),
+    maplist([I, V]>>atom_concat(v, I, V), Is, Vs),
+    foldl([V, A0, A]>>(A = (A0 v V)), Vs, false, X),
+    reverse(Vs, Rs),
+    foldl([V, A0, A]>>(A = (A0 v V)), Rs, false, Y).
 
 :- begin_tests(enhanced_semantic_equivalence).
 
@@ -66,6 +77,21 @@ test(double_factoring) :-
     es_equal((a & b) v (a & c) v (d & b) v (d & c), (a v d) & (b v c)).
 test(method_reported, M == canonical_form) :-
     enhanced_semantically_equivalent(a & b, b & a, M), !.
+
+test(plunit_keeps_run_tests) :-
+    predicate_property(user:run_tests, imported_from(plunit)).
+
+% With 16 variables the semantic and canonical checks raise and the truth
+% table declines, so only the disagreement fallback can answer. Before
+% Dec 2026 the method-reporting version called a predicate that doesn't
+% exist there, and a catch-all hid it.
+test(fallback_reached) :-
+    reversed_disjunction(16, X, Y),
+    es_equal(X, Y).
+
+test(fallback_method_reported, M == disagreement_analysis) :-
+    reversed_disjunction(16, X, Y),
+    enhanced_semantically_equivalent(X, Y, M), !.
 
 % 800 random pairs of depth <= 3 on two seeds (half of the form
 % X vs X v (X & Z)): the answer matches the truth tables.
