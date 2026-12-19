@@ -9,6 +9,14 @@
 % Enable UTF-8 encoding
 :- encoding(utf8).
 
+:- module(canonical_boolean_forms, [
+    canonical_semantically_equal/2,
+    to_canonical_form/2,
+    to_canonical_form/3
+]).
+
+:- use_module('../../boolean_operators').
+
 % Import the DNF conversion module
 :- ensure_loaded('../../prototyped_code/DNF_boolean_forms_v2').
 
