@@ -4,13 +4,23 @@
 %
 % Run from the repository root:
 %   swipl -g run_tests -t halt tests/prolog/test_truth_table_equivalence_traced.pl
+%
+% init.pl (the normal entry point) is loaded first, to check that this
+% module and plunit can be loaded together.
 
 :- encoding(utf8).
 
 :- use_module(library(plunit)).
+:- ensure_loaded('../../init.pl').
 :- use_module('../../core/prolog/boolean_operators').
 :- use_module('../../core/prolog/prototyped_code/truth_table_equivalence_traced', []).
-:- use_module(library(random)).
+:- use_module(library(random), [random_member/2, set_random/1]).  % not maybe/2
+
+% Tracing as loaded, before any test touches it.
+:- (   truth_table_equivalence_traced:trace_enabled(true)
+   ->  nb_setval(tt_traced_default, on)
+   ;   nb_setval(tt_traced_default, off)
+   ).
 
 % ---------------------------------------------------------------------
 % Reference: evaluate an expression over atoms a, b, c by brute force.
@@ -57,6 +67,11 @@ tt_equal(X, Y) :-
 
 :- begin_tests(truth_table_equivalence_traced,
                [ setup(truth_table_equivalence_traced:disable_tracing) ]).
+
+test(tracing_off_by_default, D == off) :- nb_getval(tt_traced_default, D).
+
+test(plunit_keeps_run_tests) :-
+    predicate_property(user:run_tests, imported_from(plunit)).
 
 test(de_morgan) :- tt_equal(~(a & b), ~a v ~b).
 test(and_vs_or, fail) :- tt_equal(a & b, a v b).

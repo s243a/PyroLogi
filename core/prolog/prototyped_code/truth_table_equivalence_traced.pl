@@ -20,7 +20,8 @@
     evaluate_with_assignment/3,
     generate_assignment/2,
     enable_tracing/0,
-    disable_tracing/0
+    disable_tracing/0,
+    traced_demo/0
 ]).
 
 % Import boolean_operators module for operator definitions
@@ -32,7 +33,7 @@
 
 % Tracing control
 :- dynamic trace_enabled/1.
-:- assertz(trace_enabled(true)).  % Enable tracing by default
+:- assertz(trace_enabled(false)).  % Off until enable_tracing/0 turns it on
 
 % Enable or disable tracing
 enable_tracing :-
@@ -46,9 +47,14 @@ disable_tracing :-
     writeln('Tracing disabled for truth table equivalence').
 
 % Trace function that only outputs if tracing is enabled
+% Callers pass either text or format(Format, Args).
 trace_tt(Message) :-
-    trace_enabled(true),
-    format('TRACE: ~w~n', [Message]), !.
+    trace_enabled(true), !,
+    (   Message = format(Format, Args)
+    ->  format(atom(Text), Format, Args)
+    ;   Text = Message
+    ),
+    format('TRACE: ~w~n', [Text]).
 trace_tt(_).
 
 % ----------------------
@@ -583,6 +589,11 @@ benchmark_truth_table(Expr1, Expr2) :-
 % ----------------------
 % Test Cases
 % ----------------------
+
+% Demo with tracing on (it's off otherwise):
+%   ?- truth_table_equivalence_traced:traced_demo.
+traced_demo :-
+    setup_call_cleanup(enable_tracing, run_tests, disable_tracing).
 
 % Test the truth table equivalence checker
 run_tests :-
