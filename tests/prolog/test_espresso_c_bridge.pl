@@ -114,6 +114,22 @@ test(read_empty_and_full_cover) :-
     pla_to_expr(".i 2\n.o 1\n.p 0\n.e\n", [a, b], F), F == false,
     pla_to_expr(".i 2\n.o 1\n--1\n.e\n", [a, b], T), T == true.
 
+test(reject_bad_covers, [forall(bad_cover_text(Text))]) :-
+    catch(pla_to_expr(Text, [a, b], E), error(domain_error(espresso_cover, _), _), E = rejected),
+    E == rejected.
+
+bad_cover_text("").
+bad_cover_text(".i 2\n.o 1\n.p 1\n1- 1\n").            % cut off before .e
+bad_cover_text(".i 2\n.o 1\n.p 2\n1- 1\n.e\n").        % .p says 2, one cube
+bad_cover_text(".i 3\n.o 1\n1-- 1\n.e\n").              % wrong width
+bad_cover_text(".i 2\n.o 1\n1- 1\n-1x 1\n.e\n").       % bad character
+bad_cover_text(".i 2\n.o 1\n1- 0\n.e\n").               % output 0
+bad_cover_text(".i 2\n.o 2\n1- 11\n.e\n").              % two outputs
+bad_cover_text("1- 1\n.i 2\n.o 1\n.e\n").               % cube before .i
+bad_cover_text(".o 1\n.e\n").                            % no .i
+bad_cover_text(".i 2\n.o 1\n.mv 2 0\n.e\n").            % unknown directive
+bad_cover_text("espresso: some error\n").
+
 test(constants_skip_espresso) :-
     % no variables, an empty ON-set and a full ON-set never reach espresso
     setup_call_cleanup(setenv('ESPRESSO', '/nonexistent/espresso'),
@@ -174,5 +190,35 @@ test(bad_script_reports_error, [error(existence_error(file, '/nonexistent/bridge
     setup_call_cleanup(set_espresso_c_bridge('/nonexistent/bridge.sh'),
         espresso_minimize(a & b v c, _),
         set_espresso_c_bridge(Old)).
+
+% Fake bridges: scripts that stand in for espresso_c_bridge.sh
+
+with_fake_bridge(Body, Goal) :-
+    tmp_file_stream(text, Script, S),
+    format(S, "#!/usr/bin/env bash~n~w~n", [Body]),
+    close(S),
+    espresso_c_bridge(Old),
+    setup_call_cleanup(set_espresso_c_bridge(Script),
+        Goal,
+        ( set_espresso_c_bridge(Old), delete_file(Script) )).
+
+test(fake_bridge_empty_output, [error(domain_error(espresso_cover, _))]) :-
+    with_fake_bridge("exit 0", espresso_minimize(a & b v c, _)).
+
+test(fake_bridge_truncated_output, [error(domain_error(espresso_cover, _))]) :-
+    with_fake_bridge("printf '.i 3\\n.o 1\\n.p 2\\n11- 1\\n'",
+                     espresso_minimize(a & b v c, _)).
+
+test(fake_bridge_failure_reports_stderr,
+     [error(process_error(_, exit(3)), context(_, Msg))]) :-
+    with_fake_bridge("echo 'bridge broke' >&2; exit 3",
+                     espresso_minimize(a & b v c, _)),
+    Msg == "bridge broke".
+
+test(fake_bridge_noisy_stderr) :-
+    % 1 MB on stderr before any stdout: must not block
+    with_fake_bridge("head -c 1000000 /dev/zero | tr '\\0' x >&2; exec espresso \"$2\"",
+                     espresso_minimize((a & b) v (a & ~b) v c, R)),
+    same_truth_table(R, a v c).
 
 :- end_tests(espresso_c_bridge).

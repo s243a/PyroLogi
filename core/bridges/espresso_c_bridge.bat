@@ -1,5 +1,6 @@
 @echo off
 REM espresso_c_bridge.bat - Windows version of espresso_c_bridge.sh
+REM EXPERIMENTAL: not yet run on Windows.
 REM
 REM   espresso_c_bridge.bat --pla FILE [-o OUT]
 REM       Run espresso on a PLA file; the minimized PLA goes to stdout or OUT.
@@ -10,8 +11,7 @@ REM   espresso_c_bridge.bat -f FILE [-o OUT]
 REM       Minimize a PyroLogi expression (~ & v ==> <=>); needs swipl.
 REM
 REM espresso.exe is found on PATH, or set ESPRESSO=C:\path\to\espresso.exe.
-REM Not yet run on Windows: the Linux script it mirrors is tested by
-REM tests\prolog\test_espresso_c_bridge.pl.
+REM The Linux script it mirrors is tested by tests\prolog\test_espresso_c_bridge.pl.
 
 setlocal
 

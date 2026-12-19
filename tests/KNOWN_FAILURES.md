@@ -65,7 +65,9 @@ The C bridge (`tests/prolog/test_espresso_c_bridge.pl`) and the PyEDA bridge
 (`tests/test_espresso_bridges.py`) pass since Dec 2026; before that the C
 bridge returned its input unchanged and the PyEDA bridge garbled names and
 output. Both need tools that aren't installed by default (the `espresso`
-program, pyeda), and skip their tests without them.
+program, pyeda), and skip their tests without them. The Windows script
+`core/bridges/espresso_c_bridge.bat` is experimental: it hasn't been run on
+Windows.
 
 The pure-Prolog Espresso (`espresso_prolog.pl`'s default `prolog`
 implementation) gives wrong answers: on the 15 non-empty two-variable

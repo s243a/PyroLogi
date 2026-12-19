@@ -215,14 +215,16 @@ label(Var, I, Label) :-
 
 %% pla_to_expr(+Text, +Vars, -Expr)
 %  Read espresso's output cover. Columns map to Vars by position.
+%  The text must be a complete single-output PLA for exactly these
+%  variables: .i and .o headers that match, only cube lines (0/1/- inputs,
+%  output 1) between them and .e, and as many cubes as .p says if it is
+%  there. Anything else throws domain_error(espresso_cover, Detail), so
+%  empty or cut-off output never reads as a smaller function.
 pla_to_expr(Text, Vars, Expr) :-
     length(Vars, N),
     split_string(Text, "\n", " \t\r", Lines),
-    findall(Term,
-            ( member(Line, Lines),
-              cube_line(Line, N, Bits),
-              cube_term(Bits, Vars, Term) ),
-            Terms),
+    read_cover(Lines, N, header{i:none, o:none, p:none}, [], Cubes),
+    maplist(cube_term(Vars), Cubes, Terms),
     (   Terms == []
     ->  Expr = false
     ;   memberchk(true, Terms)
@@ -230,10 +232,66 @@ pla_to_expr(Text, Vars, Expr) :-
     ;   join(Terms, v, Expr)
     ).
 
+read_cover([], _, _, _, _) :-
+    bad_cover("no .e line (output incomplete)").
+read_cover([Line|Lines], N, H, Acc, Cubes) :-
+    (   Line == ""
+    ->  read_cover(Lines, N, H, Acc, Cubes)
+    ;   sub_string(Line, 0, 1, _, "#")
+    ->  read_cover(Lines, N, H, Acc, Cubes)
+    ;   sub_string(Line, 0, 1, _, ".")
+    ->  split_string(Line, " \t", " \t", [Key|Args0]),
+        exclude(==(""), Args0, Args),
+        directive(Key, Args, Line, N, H, H1, Acc, Lines, Cubes)
+    ;   H.i == none
+    ->  bad_cover(format("cube before .i: ~s", [Line]))
+    ;   cube_line(Line, N, Bits)
+    ->  read_cover(Lines, N, H, [Bits|Acc], Cubes)
+    ;   bad_cover(format("not a cube for ~d inputs and output 1: ~s", [N, Line]))
+    ).
+
+directive(Key, Args, Line, N, H, H1, Acc, Lines, Cubes) :-
+    (   Key == ".e" ; Key == ".end" ), !,
+    (   H.i == none -> bad_cover("no .i line") ; true ),
+    (   H.o == none -> bad_cover("no .o line") ; true ),
+    length(Acc, Count),
+    (   H.p == none -> true
+    ;   H.p =:= Count -> true
+    ;   bad_cover(format(".p ~d but ~d cubes", [H.p, Count]))
+    ),
+    _ = H1, _ = Lines,
+    reverse(Acc, Cubes).
+directive(".i", [A], Line, N, H, H1, Acc, Lines, Cubes) :- !,
+    (   number_string(N, A) -> true
+    ;   bad_cover(format("expected .i ~d, got ~s", [N, Line]))
+    ),
+    H1 = H.put(i, N),
+    read_cover(Lines, N, H1, Acc, Cubes).
+directive(".o", [A], Line, N, H, H1, Acc, Lines, Cubes) :- !,
+    (   A == "1" -> true
+    ;   bad_cover(format("expected .o 1, got ~s", [Line]))
+    ),
+    H1 = H.put(o, 1),
+    read_cover(Lines, N, H1, Acc, Cubes).
+directive(".p", [A], Line, N, H, H1, Acc, Lines, Cubes) :- !,
+    (   number_string(P, A), integer(P), P >= 0 -> true
+    ;   bad_cover(format("bad .p line: ~s", [Line]))
+    ),
+    H1 = H.put(p, P),
+    read_cover(Lines, N, H1, Acc, Cubes).
+directive(Key, _, Line, N, H, H, Acc, Lines, Cubes) :-
+    (   memberchk(Key, [".ilb", ".ob", ".type", ".phase", ".pair", ".symbolic"])
+    ->  read_cover(Lines, N, H, Acc, Cubes)
+    ;   bad_cover(format("unexpected directive: ~s", [Line]))
+    ).
+
+bad_cover(format(Fmt, Args)) :- !,
+    format(string(Msg), Fmt, Args),
+    domain_error(espresso_cover, Msg).
+bad_cover(Msg) :-
+    domain_error(espresso_cover, Msg).
+
 cube_line(Line, N, Bits) :-
-    Line \== "",
-    \+ sub_string(Line, 0, 1, _, "."),
-    \+ sub_string(Line, 0, 1, _, "#"),
     split_string(Line, " \t", " \t", Parts0),
     exclude(==(""), Parts0, Parts),
     (   Parts = [In, Out]
@@ -243,9 +301,10 @@ cube_line(Line, N, Bits) :-
     ),
     Out == "1",
     string_chars(In, Bits),
-    length(Bits, N).
+    length(Bits, N),
+    forall(member(C, Bits), memberchk(C, ['0', '1', '-'])).
 
-cube_term(Bits, Vars, Term) :-
+cube_term(Vars, Bits, Term) :-
     foldl(literal, Bits, Vars, [], RevLits),
     reverse(RevLits, Lits),
     (   Lits == []
@@ -279,14 +338,21 @@ run_bridge(PlaIn, PlaOut) :-
         tmp_file_stream(text, InFile, S),
         ( write(S, PlaIn), close(S),
           bridge_command(Script, InFile, Exe, Args),
-          setup_call_cleanup(
-              process_create(Exe, Args,
-                             [stdout(pipe(Out)), stderr(pipe(Err)), process(Pid)]),
-              ( read_string(Out, _, PlaOut),
-                read_string(Err, _, ErrText),
-                process_wait(Pid, Status) ),
-              ( close(Out), close(Err) )),
-          check_status(Status, ErrText) ),
+          % stderr goes to a file, so a chatty bridge can't block on a full
+          % stderr pipe while we read stdout to the end
+          tmp_file_stream(text, ErrFile, ErrS),
+          call_cleanup(
+              ( setup_call_cleanup(
+                    process_create(Exe, Args,
+                                   [stdout(pipe(Out)), stderr(stream(ErrS)),
+                                    process(Pid)]),
+                    ( read_string(Out, _, PlaOut),
+                      process_wait(Pid, Status) ),
+                    close(Out)),
+                close(ErrS),
+                read_file_to_string(ErrFile, ErrText, []),
+                check_status(Status, ErrText) ),
+              ( close(ErrS, [force(true)]), delete_tmp(ErrFile) )) ),
         delete_tmp(InFile)).
 
 bridge_command(Script, InFile, Exe, Args) :-
@@ -298,7 +364,12 @@ bridge_command(Script, InFile, Exe, Args) :-
 check_status(exit(0), _) :- !.
 check_status(Status, ErrText) :-
     espresso_c_bridge(Script),
-    split_string(ErrText, "", " \t\r\n", [Msg]),
+    split_string(ErrText, "", " \t\r\n", [Msg0]),
+    string_length(Msg0, Len),               % keep the end of a long log
+    (   Len > 2000
+    ->  Start is Len - 2000, sub_string(Msg0, Start, 2000, 0, Msg)
+    ;   Msg = Msg0
+    ),
     throw(error(process_error(Script, Status), context(espresso_minimize/2, Msg))).
 
 delete_tmp(File) :-
