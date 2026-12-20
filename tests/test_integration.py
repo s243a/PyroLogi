@@ -17,7 +17,7 @@ from core.symbolic_logic import V, And, Or, Not, Impl, Equiv, TRUE, FALSE
 from core.symbolic_logic import simplify, substitute, process
 from core.knowledge import assert_is_a, is_a
 from core.knowledge import assert_typically, typically
-from core.knowledge import assert_exception
+from core.knowledge import assert_exception, assert_known_false
 from core.knowledge import assert_attribute, get_attribute
 from core.knowledge import can_fly, typically_can_fly
 from core.knowledge import Maybe, Just, Nothing
@@ -39,6 +39,7 @@ class TestIntegration(unittest.TestCase):
         # Set up typical behaviors
         assert_typically("can_fly(bird)")
         assert_exception("can_fly(penguin)")
+        assert_known_false("can_fly(penguin)")
         
         # Set up attributes
         assert_attribute("bird", "has_wings", "true")

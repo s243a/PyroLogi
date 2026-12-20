@@ -52,6 +52,8 @@ setup_test_kb :-
     retractall(typically_fact(_)),
     retractall(exception(_)),
     retractall(has_attr(_, _, _)),
+    retractall(known_false(_)),
+    retractall(complete_is_a(_)),
     
     % Setup taxonomy
     assert_is_a(eagle, bird),
@@ -59,10 +61,16 @@ setup_test_kb :-
     assert_is_a(penguin, bird),
     assert_is_a(bird, animal),
     assert_is_a(dog, animal),
+    % These entities' categories are all listed, so is_a(dog, bird) is false
+    % (an entity the knowledge base never names, like unicorn, stays unknown)
+    forall(member(E, [eagle, sparrow, penguin, bird, animal, dog]),
+           assert_complete_is_a(E)),
     
     % Setup default reasoning
     assert_typically(can_fly(bird)),
     assert_exception(can_fly(penguin)),
+    % The exception only blocks the default; this states the negative
+    assert_known_false(can_fly(penguin)),
     
     % Setup attributes
     assert(has_attr(bird, wings, true)),

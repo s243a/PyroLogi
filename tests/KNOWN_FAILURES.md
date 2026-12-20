@@ -5,22 +5,27 @@ into GitHub, Dec 2026. Checked with SWI-Prolog 9.0.4 and Python 3.13 +
 pyswip on Linux, running each `tests/prolog/*.pl` from the repository root.
 These are known gaps, not passes. Update this file when one is fixed.
 
-## Prolog: `tests/prolog/test_knowledge_rep.pl` (8 of 38 checks fail)
+## Prolog: `tests/prolog/test_knowledge_rep.pl` (all 38 checks pass)
 
-Before Dec 2026 the result helper never compared results with the expected
-value, so these showed as passes.
+Fixed Dec 2026; `tests/prolog/test_knowledge_inference.pl` covers the same
+ground as plunit tests. Before, 8 checks failed (the result helper never
+compared results before Dec 2026, so they had shown as passes):
 
-- `evaluate_expr_kb(is_a(unicorn,animal), V)` gives `false`; expected `unknown`.
-- `evaluate_expr_kb(is_a(unicorn,animal) & is_a(eagle,bird), V)`: expected `unknown`.
-- `evaluate_expr_kb(is_a(unicorn,animal) v is_a(dog,bird), V)`: expected `unknown`.
-  These three are `integration.pl`'s closed-world evaluator; `maybe.pl`'s
-  `evaluate_expr_kb_maybe/2` now gives `nothing` for unknowns.
-- `evaluate_expr_kb(is_a(eagle,bird) & has_attr(eagle,wings,true), V)`: expected `true`.
-- `evaluate_expr_kb(is_a(eagle,bird) ==> has_attr(eagle,wings,true), V)`: expected `true`.
-- `test_forall_kb` "Universal (true)" (all birds have feathers): expected `just(true)`.
-- `test_exists_kb` "Existential (false)": expected `just(false)`.
-- `test_example_query_simple` "with ==> operator": expected `just(true)`.
-  The last five look like `has_attr/3` not being inherited from the category.
+- `evaluate_expr_kb/2` read every goal closed-world, so `is_a(unicorn,
+  animal)` was `false`. Ground `is_a/2` and `has_attr/3` literals are now
+  read three-valued by `kb_literal_value/2` (`knowledge_rep.pl`): `false`
+  needs evidence (`known_false/1`, another stated value, or a taxonomy
+  declared complete with `complete_is_a/1`), otherwise `unknown`. The test
+  file's setup now declares its taxonomy complete.
+- `has_attr/3` in an expression wasn't inherited from a category, so
+  `has_attr(eagle, wings, true)` was `false`. It is now read through
+  inheritance. `inherit_attr/3` also takes the most specific value: before,
+  a farther category's value leaked past a nearer one's.
+- `can_fly/2` ignored the flying default (`typically_fact/1`), so removing
+  it changed nothing. An exception now only blocks the default; the test
+  file's setup states `known_false(can_fly(penguin))` for `just(false)`.
+
+`is_a/2` is now tabled (incremental), so a cyclic taxonomy terminates.
 
 ## Prolog: missing predicates
 

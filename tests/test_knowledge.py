@@ -15,7 +15,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')
 
 from core.knowledge import assert_is_a, is_a
 from core.knowledge import assert_typically, typically
-from core.knowledge import assert_exception
+from core.knowledge import assert_exception, assert_known_false
 from core.knowledge import assert_attribute, get_attribute
 from core.knowledge import can_fly, typically_can_fly
 from core.knowledge import Maybe, Just, Nothing
@@ -37,6 +37,7 @@ class TestKnowledgeRepresentation(unittest.TestCase):
         # Set up typical behaviors
         assert_typically("can_fly(bird)")
         assert_exception("can_fly(penguin)")
+        assert_known_false("can_fly(penguin)")
         
         # Set up attributes
         assert_attribute("bird", "has_wings", "true")
@@ -106,6 +107,29 @@ class TestKnowledgeRepresentation(unittest.TestCase):
         # Add an exception and check again
         assert_exception("can_fly(robin)")
         self.assertFalse(typically_can_fly("robin"))
+        # The exception blocks the default but states no negative
+        self.assertEqual(can_fly("robin"), Nothing())
+    
+    def _known_false(self):
+        from core.knowledge import prolog
+        return [str(r["F"]) for r in prolog.query("known_false(F)")]
+    
+    def test_known_false_asserts_one_ground_fact(self):
+        """assert_known_false reads its text as one ground fact"""
+        self.assertTrue(assert_known_false("can_fly(kiwi)"))
+        self.assertIn("can_fly(kiwi)", self._known_false())
+        assert_is_a("kiwi", "bird")
+        self.assertEqual(can_fly("kiwi"), Just(False))
+    
+    def test_known_false_rejects_other_text(self):
+        """Malformed, nonground or query-shaped text asserts nothing"""
+        before = self._known_false()
+        for text in ["can_fly(", "can_fly(X)", "_",
+                     "can_fly(a)), retractall(known_false(_)",
+                     "can_fly(a). can_fly(b)", "can_fly(a) :- true, x(Y)",
+                     "'unclosed"]:
+            self.assertFalse(assert_known_false(text), text)
+            self.assertEqual(self._known_false(), before, text)
     
     def test_adding_new_knowledge(self):
         """Test adding new knowledge dynamically"""
