@@ -153,13 +153,26 @@ class TestSymbolicLogic(unittest.TestCase):
         a = V("a")
         b = V("b")
         
-        # NOT (a AND b) = (NOT a) OR (NOT b)
+        # The simplifier doesn't push negation inward: ~(a & b) is already
+        # smaller than (~a | ~b), so either form is accepted, as long as it
+        # has the same truth table as the De Morgan form.
         expr1 = ~(a & b)
-        self.assertEqual(str(simplify(expr1)), "(~a | ~b)")
-        
-        # NOT (a OR b) = (NOT a) AND (NOT b)
+        result1 = simplify(expr1)
+        self.assertIn(str(result1), ("~(a & b)", "(~a | ~b)"))
+        self.assertSameTruthTable(result1, ~a | ~b, ["a", "b"])
+
         expr2 = ~(a | b)
-        self.assertEqual(str(simplify(expr2)), "(~a & ~b)")
+        result2 = simplify(expr2)
+        self.assertIn(str(result2), ("~(a | b)", "(~a & ~b)"))
+        self.assertSameTruthTable(result2, ~a & ~b, ["a", "b"])
+
+    def assertSameTruthTable(self, left, right, names):
+        """Check two expressions agree on every assignment (via process)"""
+        from itertools import product
+        for values in product([True, False], repeat=len(names)):
+            binding = dict(zip(names, values))
+            self.assertEqual(str(process(left, binding)),
+                             str(process(right, binding)), binding)
     
     def test_simplify_complex(self):
         """Test simplification of complex expressions"""

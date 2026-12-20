@@ -70,8 +70,7 @@ reaches SWI-Prolog's own help instead of PyroLogi's.
 ### Python Interface
 
 ```python
-# Run from the repository root. Not working yet: symbolic_logic.py still
-# sends and/or/not to Prolog, which now expects &, v and ~.
+# Run from the repository root (needs pyswip).
 from core.symbolic_logic import V, simplify, process
 
 # Create variables
@@ -105,6 +104,8 @@ print(f"Processed: {result}")  # Output: True
 
 - **Python Integration**
   - `symbolic_logic.py`: Python wrapper and class definitions
+  - `python_bridge.pl`: Prolog side of the wrapper (substitution, constant
+    folding, finite-domain quantifiers); tests in `tests/test_python_bridge.py`
 
 ## Help System
 
