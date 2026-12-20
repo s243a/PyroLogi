@@ -15,7 +15,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')
 
 from core.knowledge import assert_is_a, is_a
 from core.knowledge import assert_typically, typically
-from core.knowledge import assert_exception
+from core.knowledge import assert_exception, assert_known_false
 from core.knowledge import assert_attribute, get_attribute
 from core.knowledge import can_fly, typically_can_fly
 from core.knowledge import Maybe, Just, Nothing
@@ -37,6 +37,7 @@ class TestKnowledgeRepresentation(unittest.TestCase):
         # Set up typical behaviors
         assert_typically("can_fly(bird)")
         assert_exception("can_fly(penguin)")
+        assert_known_false("can_fly(penguin)")
         
         # Set up attributes
         assert_attribute("bird", "has_wings", "true")
@@ -106,6 +107,8 @@ class TestKnowledgeRepresentation(unittest.TestCase):
         # Add an exception and check again
         assert_exception("can_fly(robin)")
         self.assertFalse(typically_can_fly("robin"))
+        # The exception blocks the default but states no negative
+        self.assertEqual(can_fly("robin"), Nothing())
     
     def test_adding_new_knowledge(self):
         """Test adding new knowledge dynamically"""

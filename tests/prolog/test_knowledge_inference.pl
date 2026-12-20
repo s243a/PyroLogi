@@ -20,9 +20,12 @@ kb_clear :-
     retractall(is_a_fact(_, _)),
     retractall(typically_fact(_)),
     retractall(exception(_)),
-    retractall(has_attr(_, _, _)).
+    retractall(has_attr(_, _, _)),
+    retractall(known_false(_)),
+    retractall(complete_is_a(_)).
 
 % animal > bird > {eagle, penguin}, animal > dog
+% eagle, penguin, bird and animal list all their categories; dog doesn't
 % legs: animal 4, bird 2 (a nearer category overrides a farther one)
 kb_setup :-
     kb_clear,
@@ -36,7 +39,21 @@ kb_setup :-
     assertz(has_attr(bird, feathers, true)),
     assertz(has_attr(animal, eyes, true)),
     assertz(has_attr(animal, legs, 4)),
-    assertz(has_attr(bird, legs, 2)).
+    assertz(has_attr(bird, legs, 2)),
+    forall(member(E, [eagle, penguin, bird, animal]), assert_complete_is_a(E)),
+    assert_known_false(can_fly(penguin)).
+
+% Runs Goal with bat under mammal (no wings) and flyer (wings), two
+% categories off one chain
+with_bat(Goal) :-
+    setup_call_cleanup(
+        ( assert_is_a(bat, mammal), assert_is_a(bat, flyer),
+          assertz(has_attr(mammal, wings, false)),
+          assertz(has_attr(flyer, wings, true)) ),
+        Goal,
+        ( retractall(is_a_fact(bat, _)),
+          retractall(has_attr(mammal, _, _)),
+          retractall(has_attr(flyer, _, _)) )).
 
 :- begin_tests(inheritance, [setup(kb_setup), cleanup(kb_clear)]).
 
@@ -67,14 +84,7 @@ test(no_value, fail) :-
 
 % Two categories off one chain with different values: both are returned
 test(conflict_returns_both, Vs == [false, true]) :-
-    setup_call_cleanup(
-        ( assert_is_a(bat, mammal), assert_is_a(bat, flyer),
-          user:assertz(has_attr(mammal, wings, false)),
-          user:assertz(has_attr(flyer, wings, true)) ),
-        attr_values(bat, wings, Vs),
-        ( user:retractall(is_a_fact(bat, _)),
-          user:retractall(has_attr(mammal, _, _)),
-          user:retractall(has_attr(flyer, _, _)) )).
+    with_bat(attr_values(bat, wings, Vs)).
 
 test(enumerate_attributes, As == [eyes, feathers, legs, wings]) :-
     setof(A, V^inherit_attr(eagle, A, V), As).
@@ -89,14 +99,34 @@ test(enumerate_entities, Es == [bird, eagle, penguin]) :-
 test(is_a_true, V == true) :-
     evaluate_expr_kb(is_a(eagle, animal), V).
 
-test(is_a_known_entity_false, V == false) :-
+test(is_a_declared_complete_false, V == false) :-
+    evaluate_expr_kb(is_a(eagle, fish), V).
+
+test(is_a_named_but_not_complete_unknown, V == unknown) :-
     evaluate_expr_kb(is_a(dog, bird), V).
 
-test(is_a_unknown_category_false, V == false) :-
-    evaluate_expr_kb(is_a(eagle, fish), V).
+test(is_a_stated_negative_false, V == false) :-
+    setup_call_cleanup(
+        assert_known_false(is_a(dog, bird)),
+        evaluate_expr_kb(is_a(dog, bird), V),
+        user:retract(known_false(is_a(dog, bird)))).
+
+% Completeness has to hold all the way up: dog is complete, animal is not
+test(is_a_incomplete_ancestor_unknown, V == unknown) :-
+    setup_call_cleanup(
+        ( user:retract(complete_is_a(animal)), assert_complete_is_a(dog) ),
+        evaluate_expr_kb(is_a(dog, bird), V),
+        ( user:retract(complete_is_a(dog)), assert_complete_is_a(animal) )).
 
 test(is_a_unknown_entity_unknown, V == unknown) :-
     evaluate_expr_kb(is_a(unicorn, animal), V).
+
+test(is_a_proved_and_stated_false,
+     error(kb_conflict(is_a(eagle, bird)))) :-
+    setup_call_cleanup(
+        assert_known_false(is_a(eagle, bird)),
+        evaluate_expr_kb(is_a(eagle, bird), _),
+        user:retract(known_false(is_a(eagle, bird)))).
 
 test(has_attr_inherited_true, V == true) :-
     evaluate_expr_kb(has_attr(eagle, wings, true), V).
@@ -110,23 +140,35 @@ test(has_attr_unstated_unknown, V == unknown) :-
 test(has_attr_unknown_entity_unknown, V == unknown) :-
     evaluate_expr_kb(has_attr(unicorn, wings, true), V).
 
-test(has_attr_conflict, [Vt, Vf, Vo] == [unknown, unknown, false]) :-
+test(has_attr_stated_negative_false, V == false) :-
     setup_call_cleanup(
-        ( assert_is_a(bat, mammal), assert_is_a(bat, flyer),
-          user:assertz(has_attr(mammal, wings, false)),
-          user:assertz(has_attr(flyer, wings, true)) ),
-        ( evaluate_expr_kb(has_attr(bat, wings, true), Vt),
-          evaluate_expr_kb(has_attr(bat, wings, false), Vf),
-          evaluate_expr_kb(has_attr(bat, wings, maybe), Vo) ),
-        ( user:retractall(is_a_fact(bat, _)),
-          user:retractall(has_attr(mammal, _, _)),
-          user:retractall(has_attr(flyer, _, _)) )).
+        assert_known_false(has_attr(dog, wings, true)),
+        evaluate_expr_kb(has_attr(dog, wings, true), V),
+        user:retract(known_false(has_attr(dog, wings, true)))).
+
+% Conflicting most specific values are an error, whatever value is asked
+test(has_attr_conflict_true, error(attr_conflict(bat, wings, [false, true]))) :-
+    with_bat(evaluate_expr_kb(has_attr(bat, wings, true), _)).
+
+test(has_attr_conflict_other, error(attr_conflict(bat, wings, [false, true]))) :-
+    with_bat(evaluate_expr_kb(has_attr(bat, wings, maybe), _)).
+
+% A bound result is only accepted if it is the answer (before, the
+% inherited true fell through to the direct lookup and false succeeded)
+test(bound_result_checked, fail) :-
+    evaluate_expr_kb(has_attr(eagle, wings, true), false).
+
+test(bound_result_checked_unknown, fail) :-
+    evaluate_expr_kb(is_a(unicorn, animal), false).
+
+test(bound_result_accepted) :-
+    evaluate_expr_kb(has_attr(eagle, wings, true), true).
 
 test(unknown_and_true, V == unknown) :-
     evaluate_expr_kb(is_a(unicorn, animal) & is_a(eagle, bird), V).
 
 test(unknown_and_false, V == false) :-
-    evaluate_expr_kb(is_a(unicorn, animal) & is_a(dog, bird), V).
+    evaluate_expr_kb(is_a(unicorn, animal) & is_a(eagle, fish), V).
 
 test(unknown_or_true, V == true) :-
     evaluate_expr_kb(is_a(unicorn, animal) v is_a(eagle, bird), V).
@@ -145,8 +187,22 @@ test(other_goal_closed_world, V == false) :-
 test(default_applies, R == just(true)) :-
     can_fly(eagle, R).
 
-test(exception, R == just(false)) :-
+test(stated_negative, R == just(false)) :-
     can_fly(penguin, R).
+
+% An exception blocks the default but proves no negative
+test(exception_alone_unknown, R == nothing) :-
+    setup_call_cleanup(
+        user:retract(known_false(can_fly(penguin))),
+        can_fly(penguin, R),
+        assert_known_false(can_fly(penguin))).
+
+% A stated negative defeats the default even without an exception
+test(negative_defeats_default, R == just(false)) :-
+    setup_call_cleanup(
+        assert_known_false(can_fly(eagle)),
+        can_fly(eagle, R),
+        user:retract(known_false(can_fly(eagle)))).
 
 test(no_default_for_category, R == nothing) :-
     can_fly(dog, R).
@@ -155,13 +211,60 @@ test(unknown_entity, R == nothing) :-
     can_fly(unicorn, R).
 
 % Before Dec 2026, can_fly/2 ignored the default and gave just(true) here
-test(default_removed, [Re, Rp] == [nothing, nothing]) :-
+test(default_removed, R == nothing) :-
     setup_call_cleanup(
         user:retractall(typically_fact(can_fly(_))),
-        ( can_fly(eagle, Re), can_fly(penguin, Rp) ),
+        can_fly(eagle, R),
         assert_typically(can_fly(bird))).
 
+test(bound_result_checked, fail) :-
+    can_fly(eagle, nothing).
+
 :- end_tests(can_fly_default).
+
+:- begin_tests(cycles, [setup(kb_setup), cleanup(kb_clear)]).
+
+% a and b reach each other: is_a terminates, and each is_a the other
+cycle_setup :-
+    assert_is_a(a, b),
+    assert_is_a(b, a),
+    assert_is_a(c, a).
+
+cycle_clear :-
+    user:retractall(is_a_fact(a, _)),
+    user:retractall(is_a_fact(b, _)),
+    user:retractall(is_a_fact(c, _)),
+    user:retractall(has_attr(a, _, _)),
+    user:retractall(has_attr(b, _, _)),
+    user:retractall(has_attr(c, _, _)).
+
+test(two_node_cycle_terminates, Cs == [a, b]) :-
+    setup_call_cleanup(cycle_setup,
+                       setof(C, is_a(a, C), Cs),
+                       cycle_clear).
+
+test(cycle_inherits, V == true) :-
+    setup_call_cleanup(
+        ( cycle_setup, user:assertz(has_attr(b, color, true)) ),
+        evaluate_expr_kb(has_attr(c, color, true), V),
+        cycle_clear).
+
+test(cycle_own_value_wins, V == true) :-
+    setup_call_cleanup(
+        ( cycle_setup, user:assertz(has_attr(b, color, red)),
+          user:assertz(has_attr(c, color, true)) ),
+        evaluate_expr_kb(has_attr(c, color, true), V),
+        cycle_clear).
+
+% Categories on one cycle are one level, so their values conflict
+test(cycle_members_conflict, error(attr_conflict(c, color, [blue, red]))) :-
+    setup_call_cleanup(
+        ( cycle_setup, user:assertz(has_attr(a, color, blue)),
+          user:assertz(has_attr(b, color, red)) ),
+        evaluate_expr_kb(has_attr(c, color, blue), _),
+        cycle_clear).
+
+:- end_tests(cycles).
 
 :- begin_tests(kb_quantifiers, [setup(kb_setup), cleanup(kb_clear)]).
 

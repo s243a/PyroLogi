@@ -136,6 +136,21 @@ def assert_exception(fact: str) -> bool:
     list(prolog.query(query))
     return True
 
+def assert_known_false(fact: str) -> bool:
+    """
+    State that a fact is false (explicit negative evidence). An exception
+    only blocks a default; this is what makes can_fly give Just(False).
+    
+    Args:
+        fact: The fact that is false
+        
+    Returns:
+        bool: True if assertion was successful
+    """
+    query = f"assert_known_false({fact})"
+    list(prolog.query(query))
+    return True
+
 def typically(fact: str) -> bool:
     """
     Check if a fact is typically true

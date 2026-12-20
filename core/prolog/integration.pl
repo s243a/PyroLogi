@@ -42,10 +42,16 @@ evaluate_kb(_, Value) :-
 % kb_literal_value/2 (knowledge_rep.pl): has_attr through inheritance, and
 % unknown where the knowledge base has no evidence. Any other goal is read
 % closed-world: provable is true, unprovable is false.
+% The value is computed before it meets the caller's Value, so a bound
+% Value is only accepted if it is the answer.
 evaluate_expr_kb(Expr, Value) :-
+    eval_kb(Expr, Value0), !,
+    Value = Value0.
+
+eval_kb(Expr, Value) :-
     kb_literal_value(Expr, Value), !.
 
-evaluate_expr_kb(Expr, Value) :-
+eval_kb(Expr, Value) :-
     compound(Expr),
     \+ (Expr = ~(_)),
     \+ (Expr = (_ & _)),
@@ -62,36 +68,36 @@ evaluate_expr_kb(Expr, Value) :-
 
 
 % Evaluate a symbolic expression in the context of the knowledge base
-evaluate_expr_kb(Expr, Value) :-
+eval_kb(Expr, Value) :-
     atom(Expr),
     evaluate_kb(Expr, Value), !.
 
-evaluate_expr_kb(~Expr, Value) :-
-    evaluate_expr_kb(Expr, ExprValue),
+eval_kb(~Expr, Value) :-
+    eval_kb(Expr, ExprValue),
     negate_kb(ExprValue, Value), !.
 
-evaluate_expr_kb(Expr1 & Expr2, Value) :-
-    evaluate_expr_kb(Expr1, Value1),
-    evaluate_expr_kb(Expr2, Value2),
+eval_kb(Expr1 & Expr2, Value) :-
+    eval_kb(Expr1, Value1),
+    eval_kb(Expr2, Value2),
     and_kb(Value1, Value2, Value), !.
 
-evaluate_expr_kb(Expr1 v Expr2, Value) :-
-    evaluate_expr_kb(Expr1, Value1),
-    evaluate_expr_kb(Expr2, Value2),
+eval_kb(Expr1 v Expr2, Value) :-
+    eval_kb(Expr1, Value1),
+    eval_kb(Expr2, Value2),
     or_kb(Value1, Value2, Value), !.
 
-evaluate_expr_kb(Expr1 ==> Expr2, Value) :-
-    evaluate_expr_kb(~Expr1 v Expr2, Value), !.
+eval_kb(Expr1 ==> Expr2, Value) :-
+    eval_kb(~Expr1 v Expr2, Value), !.
 
-evaluate_expr_kb(Expr1 <=> Expr2, Value) :-
-    evaluate_expr_kb((Expr1 ==> Expr2) & (Expr2 ==> Expr1), Value), !.
+eval_kb(Expr1 <=> Expr2, Value) :-
+    eval_kb((Expr1 ==> Expr2) & (Expr2 ==> Expr1), Value), !.
 
 % Support for Unicode arrow operators
-evaluate_expr_kb(Expr1 → Expr2, Value) :-
-    evaluate_expr_kb(Expr1 ==> Expr2, Value), !.
+eval_kb(Expr1 → Expr2, Value) :-
+    eval_kb(Expr1 ==> Expr2, Value), !.
 
-evaluate_expr_kb(Expr1 ↔ Expr2, Value) :-
-    evaluate_expr_kb(Expr1 <=> Expr2, Value), !.
+eval_kb(Expr1 ↔ Expr2, Value) :-
+    eval_kb(Expr1 <=> Expr2, Value), !.
 
 % Logic operations with unknown values
 negate_kb(true, false).
@@ -169,9 +175,9 @@ kb_subst_args([A|As], Var, Value, [B|Bs]) :-
 %
 % Kleene (K3) quantifiers over the members Domain enumerates. Each member's
 % value comes from evaluate_expr_kb/2: a ground is_a/2 or has_attr/3 literal
-% is read three-valued (kb_literal_value/2), any other unprovable goal is
-% false, an undefined atom is unknown, and an undefined compound goal raises
-% an existence error. forall_kb is the
+% is read three-valued (kb_literal_value/2) and raises its conflict errors,
+% any other unprovable goal is false, an undefined atom is unknown, and an
+% undefined compound goal raises an existence error. forall_kb is the
 % minimum of the members' values and exists_kb the maximum, with
 % false < unknown < true: forall over no members is just(true), exists
 % over none is just(false). Only an unknown value folds as nothing. A member

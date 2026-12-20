@@ -12,17 +12,20 @@ ground as plunit tests. Before, 8 checks failed (the result helper never
 compared results before Dec 2026, so they had shown as passes):
 
 - `evaluate_expr_kb/2` read every goal closed-world, so `is_a(unicorn,
-  animal)` was `false` for an entity the knowledge base never names. Ground
-  `is_a/2` and `has_attr/3` literals are now read three-valued by
-  `kb_literal_value/2` (`knowledge_rep.pl`): an unnamed entity is
-  `unknown`.
+  animal)` was `false`. Ground `is_a/2` and `has_attr/3` literals are now
+  read three-valued by `kb_literal_value/2` (`knowledge_rep.pl`): `false`
+  needs evidence (`known_false/1`, another stated value, or a taxonomy
+  declared complete with `complete_is_a/1`), otherwise `unknown`. The test
+  file's setup now declares its taxonomy complete.
 - `has_attr/3` in an expression wasn't inherited from a category, so
   `has_attr(eagle, wings, true)` was `false`. It is now read through
   inheritance. `inherit_attr/3` also takes the most specific value: before,
   a farther category's value leaked past a nearer one's.
 - `can_fly/2` ignored the flying default (`typically_fact/1`), so removing
-  it changed nothing. It now gives `just(true)` or `just(false)` only when
-  a default applies.
+  it changed nothing. An exception now only blocks the default; the test
+  file's setup states `known_false(can_fly(penguin))` for `just(false)`.
+
+`is_a/2` is now tabled (incremental), so a cyclic taxonomy terminates.
 
 ## Prolog: missing predicates
 
