@@ -75,6 +75,14 @@ program, pyeda), and skip their tests without them. The Windows script
 Windows.
 
 The pure-Prolog Espresso (`espresso_prolog.pl`'s default `prolog`
-implementation) gives wrong answers: on the 15 non-empty two-variable
-functions it returns `true` for 6, for example `(~a & b) v (a & ~b)`. Use
-`set_espresso_implementation(c_bridge)` where Espresso's answer matters.
+implementation, now `core/prolog/algorithms/espresso_cubes.pl`) was rewritten
+in Dec 2026; before that it returned `true` for 6 of the 15 non-empty
+two-variable functions, for example `(~a & b) v (a & ~b)`.
+`tests/prolog/test_espresso_prolog.pl` checks it on every function of 2 and
+3 variables (exact minimum every time) and samples of 4 and 5 variables.
+Like the C program it is a heuristic: on all 65,536 functions of 4 variables
+it is always right, and exactly minimal for 65,424; 32 come out one cube
+over the minimum and 80 have the fewest cubes but extra literals. It now returns a sum of products for every input, so the factored
+answers `espresso_integration_test.pl` lists as expected (such as
+`a & (b v c)`) come out as `a & b v a & c`; the old special case for its
+nine-term "case 6" gave a wrong answer on 6 of 32 rows.
