@@ -28,9 +28,12 @@
 
 :- dynamic hybrid_config/1.
 % Loop memory: expressions seen during the current simplify_hybrid/2 call.
-% simplify_hybrid/2 clears it at the start of every call, so the result of a
-% call doesn't depend on earlier calls.
-:- dynamic global_visited_exprs/1.
+% Each call starts with an empty memory and puts back what was there when it
+% ends, so a call's result doesn't depend on earlier calls, and a call made
+% inside another (for example from a trace hook) doesn't reset the outer
+% one's memory. The memory is thread-local, so calls in different threads
+% don't share it.
+:- thread_local global_visited_exprs/1.
 :- dynamic global_simplification_id/1. % Global unique ID for all simplifications
 
 % Initialize global visited expressions tracking
@@ -191,11 +194,22 @@ take_first_n([H|T], N, [H|Result]) :-
 
 % Main entry point for hybrid simplification
 simplify_hybrid(Expr, Result) :-
+    (   global_visited_exprs(Saved)
+    ->  true
+    ;   Saved = []
+    ),
+    setup_call_cleanup(
+        set_loop_memory([]),
+        once(simplify_hybrid_call(Expr, Result)),
+        set_loop_memory(Saved)).
+
+set_loop_memory(Memory) :-
+    retractall(global_visited_exprs(_)),
+    assertz(global_visited_exprs(Memory)).
+
+simplify_hybrid_call(Expr, Result) :-
     trace_output(writeln(' Initialize a new global simplification ID')),
     init_global_simplification_id,
-    trace_output(writeln(' Clear the loop memory left by earlier calls')),
-    retractall(global_visited_exprs(_)),
-    assertz(global_visited_exprs([])),
     trace_output(writeln(' Get configuration options')),
 
     hybrid_config(Config),

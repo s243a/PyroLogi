@@ -60,7 +60,9 @@ the README's "Prolog Interface" section and in `help(examples)`. Before:
 - `simplify_hybrid/2` returned its input unchanged unless Espresso took over:
   it put the input in its loop memory before the rule-based step, which then
   skipped it. The memory also carried over between calls. It is now cleared
-  at the start of each call. `configure_hybrid/1` with a partial option list
+  at the start of each call and put back when the call ends, so a call made
+  inside another doesn't reset the outer one's memory, and it is
+  thread-local. `configure_hybrid/1` with a partial option list
   dropped the other defaults, and `simplify_hybrid/2` then failed; options
   not given now keep their defaults.
 - `help.` reached SWI-Prolog's own `help/0`. `help/prolog/help.pl` now
@@ -70,6 +72,14 @@ the README's "Prolog Interface" section and in `help(examples)`. Before:
   `init.pl` was loaded, SWI-Prolog keeps its own version; `pyrologi_help/0,1`
   always work. The help pages' examples used the old `and` / `or` / `not`
   syntax and named predicates that don't exist; they now match the code.
+
+## Threads
+
+`simplify/2` (and so `simplify_hybrid/2`) is not thread-safe: the
+rule-based simplifier keeps global state, for example `cycle_detection.pl`'s
+`global_visited_exprs/1`. Run from several threads at once, calls sometimes
+fail, and once crashed SWI-Prolog 9.0.4 with a segmentation fault (checked
+Dec 2026 with 6 threads). Use them from one thread at a time.
 
 ## Python
 

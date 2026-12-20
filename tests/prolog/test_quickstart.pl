@@ -175,6 +175,20 @@ test(same_answer_twice) :-
     assertion(R1 == R2),
     assertion(R1 == a & b).
 
+% A call puts back the loop memory it found, so a call made inside another
+% doesn't reset the outer call's memory.
+test(loop_memory_restored,
+     [cleanup(user:set_loop_memory([]))]) :-
+    user:set_loop_memory([outer_marker]),
+    user:simplify_hybrid((a & b) v (a & ~b), R),
+    assertion(R == a),
+    user:global_visited_exprs(Memory),
+    assertion(Memory == [outer_marker]).
+
+% Not tested: calls from several threads at once. The hybrid simplifier's
+% loop memory is thread-local, but the rule-based simplify/2 it calls is not
+% thread-safe (tests/KNOWN_FAILURES.md).
+
 % Options not given to configure_hybrid/1 keep their defaults; before,
 % a partial list removed them and simplify_hybrid/2 failed.
 test(partial_configuration,
