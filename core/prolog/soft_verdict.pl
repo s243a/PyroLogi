@@ -12,6 +12,8 @@
 %   unknown   - neither
 %   conflict  - sources disagree: one says likely, another unlikely
 % Defaults: Low = 0.25, High = 0.75, Mass = 0.95, uniform Beta(1,1) prior.
+% Beta(1,1) is a documented baseline, not evidence that the trials are
+% independent; pass prior(A0, B0) to state another.
 % With these disjoint thresholds a single posterior can never be both
 % likely and unlikely; a conflict only comes from combining sources.
 %
@@ -61,11 +63,13 @@
 %   Counts:  hits(K, N), K successes in N held-out trials (e.g. K of N
 %            bookmarks in a score band had their recorded folder in the top k)
 %   Options: low(L), high(H), mass(M), prior(A0, B0) with A0, B0 positive
-%            integers (pseudo-counts of hits and misses)
+%            integers (pseudo-counts of hits and misses). Each at most once;
+%            an unknown or repeated option is an error, not ignored.
 soft_verdict(Counts, Verdict) :-
     soft_verdict(Counts, [], Verdict).
 
 soft_verdict(hits(K, N), Options, Verdict) :-
+    check_options(Options, [low/1, high/1, mass/1, prior/2]),
     must_be(nonneg, K),
     must_be(nonneg, N),
     (   K =< N -> true
@@ -85,6 +89,26 @@ soft_verdict(hits(K, N), Options, Verdict) :-
     ;   PrLow > Mass  -> Verdict = unlikely
     ;   Verdict = unknown
     ).
+
+% check_options(+Options, +Allowed): a proper list of distinct option
+% names, each in Allowed (Name/Arity).
+check_options(Options, Allowed) :-
+    must_be(list, Options),
+    (   member(O, Options), \+ allowed_option(O, Allowed)
+    ->  domain_error(soft_verdict_option(Allowed), O)
+    ;   true
+    ),
+    findall(N/A, ( member(O, Options), functor(O, N, A) ), Keys),
+    msort(Keys, Sorted), sort(Keys, Unique),
+    (   Sorted == Unique
+    ->  true
+    ;   domain_error(options_without_duplicates, Options)
+    ).
+
+allowed_option(O, Allowed) :-
+    compound(O),
+    functor(O, N, A),
+    memberchk(N/A, Allowed).
 
 option_value(Opt, Options, Default) :-
     arg(1, Opt, V),
@@ -106,8 +130,10 @@ check_rule(Low, High, Mass, A0, B0) :-
 
 % beta_upper_tail(+A, +B, +X, -P)
 %   P = Pr(p >= X) for p ~ Beta(A, B), A and B positive integers, 0 < X < 1.
-%   For integer parameters, Pr(p >= X) = Pr(Binomial(A+B-1, X) =< A-1).
-%   Sums whichever side has fewer terms, in log space.
+%   For integer parameters the identity Pr(p >= X) =
+%   Pr(Binomial(A+B-1, X) =< A-1) is exact; this evaluates it numerically,
+%   in floating point (log-space terms, lgamma), so P carries rounding
+%   error. Cost: one term per entry on the shorter side of the sum.
 beta_upper_tail(A, B, X, P) :-
     must_be(positive_integer, A),
     must_be(positive_integer, B),
@@ -166,22 +192,52 @@ verdict(conflict).
 
 % soft_evidence(:Claim, -Verdict)
 %   Collects every soft_source(Claim, Source) the knowledge base gives for a
-%   ground claim and combines them. A Source is hits(K, N) (judged with the
-%   default rule), hits(K, N, Options), or verdict(V). The knowledge base is
-%   the calling module (user for a plain query), as for maybe_evidence/2.
-%   Never throws on a conflict; with no sources the verdict is unknown.
+%   ground claim and combines them. The knowledge base is the calling module
+%   (user for a plain query), as for maybe_evidence/2. Never throws on a
+%   conflict; with no sources the verdict is unknown.
+%
+%   The rule (low, high, mass, and a default prior) belongs to the claim:
+%   soft_policy(Claim, Options) in the knowledge base, at most one, or the
+%   defaults. Every source of the claim is judged under that one rule, so
+%   verdicts about different cutoffs are never combined. A source is
+%   hits(K, N), or hits(K, N, [prior(A0, B0)]) to give that source its own
+%   prior; thresholds and mass are not accepted per source. Sources should
+%   count the same event in the same population; that is the knowledge
+%   base's responsibility.
 soft_evidence(MClaim, Verdict) :-
     strip_module(MClaim, KB, Claim),
+    must_be(ground, Claim),
+    claim_policy(KB, Claim, Policy),
     (   predicate_property(KB:soft_source(_, _), defined)
-    ->  findall(V, ( KB:soft_source(Claim, S), source_verdict(S, V) ), Vs)
-    ;   Vs = []
+    ->  findall(S, KB:soft_source(Claim, S), Ss)
+    ;   Ss = []
     ),
+    maplist(source_verdict(Policy), Ss, Vs),
     soft_combine(Vs, Verdict).
 
-source_verdict(hits(K, N), V) :- !, soft_verdict(hits(K, N), V).
-source_verdict(hits(K, N, Options), V) :- !, soft_verdict(hits(K, N), Options, V).
-source_verdict(verdict(V), V) :- !, must_be_verdict(V).
-source_verdict(S, _) :-
+claim_policy(KB, Claim, Policy) :-
+    (   predicate_property(KB:soft_policy(_, _), defined)
+    ->  findall(P, KB:soft_policy(Claim, P), Ps)
+    ;   Ps = []
+    ),
+    (   Ps == []
+    ->  Policy = []
+    ;   Ps = [Policy]
+    ->  check_options(Policy, [low/1, high/1, mass/1, prior/2])
+    ;   domain_error(at_most_one_soft_policy, Claim)
+    ).
+
+source_verdict(Policy, hits(K, N), V) :- !,
+    soft_verdict(hits(K, N), Policy, V).
+source_verdict(Policy, hits(K, N, SourceOptions), V) :- !,
+    check_options(SourceOptions, [prior/2]),
+    (   memberchk(prior(A0, B0), SourceOptions)
+    ->  exclude([O]>>functor(O, prior, 2), Policy, P0),
+        Options = [prior(A0, B0) | P0]
+    ;   Options = Policy
+    ),
+    soft_verdict(hits(K, N), Options, V).
+source_verdict(_, S, _) :-
     domain_error(soft_source, S).
 
 % ----------------------
@@ -247,8 +303,10 @@ soft_keep(V) :-
 % gate(:Claim, -gate(Action, Basis))
 %   Action: show, keep or prune. Basis: hard, soft, unknown, hard_conflict
 %   or soft_conflict. Hard evidence comes from maybe_evidence/2 on the same
-%   claim; soft evidence from soft_evidence/2.
+%   claim; soft evidence from soft_evidence/2. The claim must be ground.
 gate(MClaim, gate(Action, Basis)) :-
+    strip_module(MClaim, _, Claim),
+    must_be(ground, Claim),
     maybe_evidence(MClaim, Hard),
     (   Hard == positive -> Action = show,  Basis = hard
     ;   Hard == negative -> Action = prune, Basis = hard

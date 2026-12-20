@@ -99,6 +99,15 @@ test(bad_prior, [throws(error(type_error(_, _), _))]) :-
 test(one_answer) :-
     findall(V, soft_verdict(hits(90, 100), V), Vs), assertion(Vs == [likely]).
 
+test(unknown_option, [throws(error(domain_error(_, hgih(0.5)), _))]) :-
+    soft_verdict(hits(1, 2), [hgih(0.5)], _).
+
+test(duplicate_option, [throws(error(domain_error(options_without_duplicates, _), _))]) :-
+    soft_verdict(hits(1, 2), [mass(0.9), mass(0.99)], _).
+
+test(options_must_be_a_list, [throws(error(type_error(list, _), _))]) :-
+    soft_verdict(hits(1, 2), mass(0.9), _).
+
 :- end_tests(soft_verdict).
 
 % ----------------------
@@ -175,7 +184,16 @@ user:soft_source(belongs(b3, folder_c), hits(95, 100)).      % likely ...
 user:soft_source(belongs(b3, folder_c), hits(1, 100)).       % ... and unlikely
 user:soft_source(belongs(b4, folder_c), hits(3, 6)).         % thin: unknown
 user:soft_source(belongs(b1, folder_a), hits(0, 100)).       % overridden by hard
-user:soft_source(belongs(b6, folder_e), verdict(unlikely)).
+user:soft_source(belongs(b6, folder_e), hits(1, 50, [prior(1, 1)])).  % unlikely
+% A claim with its own rule: 60/100 is unknown under the defaults
+user:soft_source(belongs(b7, folder_f), hits(60, 100)).
+user:soft_policy(belongs(b7, folder_f), [high(0.5), low(0.1)]).
+% Bad knowledge-base entries, one per claim
+user:soft_source(belongs(b8, folder_g), hits(60, 100, [high(0.5)])).    % cutoff per source
+user:soft_source(belongs(b8, folder_h), verdict(likely)).               % precomputed verdict
+user:soft_source(belongs(b8, folder_i), hits(60, 100)).
+user:soft_policy(belongs(b8, folder_i), []).
+user:soft_policy(belongs(b8, folder_i), [mass(0.9)]).                   % two policies
 
 :- begin_tests(gate).
 
@@ -216,5 +234,24 @@ test(soft_unlikely_is_not_known_false) :-
 
 test(one_answer) :-
     findall(G, gate(belongs(b3, folder_c), G), Gs), assertion(length(Gs, 1)).
+
+test(claim_policy) :-
+    soft_evidence(belongs(b7, folder_f), V), assertion(V == likely),
+    soft_verdict(hits(60, 100), D), assertion(D == unknown).
+
+test(nonground_claim, [throws(error(instantiation_error, _))]) :-
+    soft_evidence(belongs(b3, _), _).
+
+test(nonground_gate, [throws(error(instantiation_error, _))]) :-
+    gate(belongs(_, folder_c), _).
+
+test(cutoff_per_source_rejected, [throws(error(domain_error(_, high(0.5)), _))]) :-
+    soft_evidence(belongs(b8, folder_g), _).
+
+test(verdict_source_rejected, [throws(error(domain_error(soft_source, verdict(likely)), _))]) :-
+    soft_evidence(belongs(b8, folder_h), _).
+
+test(two_policies_rejected, [throws(error(domain_error(at_most_one_soft_policy, _), _))]) :-
+    soft_evidence(belongs(b8, folder_i), _).
 
 :- end_tests(gate).
