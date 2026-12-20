@@ -2,6 +2,9 @@
 
 Design notes and ideas. Nothing here is loaded by `init.pl` or the tests.
 
+- `gating/three_valued_gating_logic.md`: three-valued verdicts on
+  statements about probability and confidence, used as a gate (theory only).
+
 Some proposals include prototype code. It is experimental and unreviewed,
 kept next to the note it illustrates, and may not load:
 
