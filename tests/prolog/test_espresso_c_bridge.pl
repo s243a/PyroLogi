@@ -32,25 +32,19 @@
 % Helpers
 % ---------------------------------------------------------------------
 
+% Run Goal with ESPRESSO set to Value, then put back what was there
+% (unsetting it would hide a user's ESPRESSO from the suites after this one)
+with_espresso_env(Value, Goal) :-
+    (   getenv('ESPRESSO', Old) -> Restore = setenv('ESPRESSO', Old)
+    ;   Restore = unsetenv('ESPRESSO')
+    ),
+    setup_call_cleanup(setenv('ESPRESSO', Value), Goal, Restore).
+
+% sum_of_products/1, truth_table/3 and the rest are in espresso_test_support.pl
 same_truth_table(A, B) :-
     expr_variables(A & B, Vars),
-    forall(env(Vars, Env),
-           ( eval_expr(A, Env, VA), eval_expr(B, Env, VB), VA == VB )).
-
-env([], []).
-env([V|Vs], [V-B|E]) :- member(B, [false, true]), env(Vs, E).
-
-% Sum of products: an OR of ANDs of literals, or a constant
-sop(true) :- !.
-sop(false) :- !.
-sop(X v Y) :- !, product(X), sop(Y).
-sop(X) :- product(X).
-
-product(X & Y) :- !, literal(X), product(Y).
-product(X) :- literal(X).
-
-literal(~X) :- !, atom(X), X \== true, X \== false.
-literal(X) :- atom(X), X \== true, X \== false.
+    truth_table(A, Vars, T),
+    truth_table(B, Vars, T).
 
 % Every Boolean function of a and b, written as its minterm sum
 two_var_function(Mask, Expr) :-
@@ -83,7 +77,7 @@ check(Expr) :-
     ->  true
     ;   format(user_error, "~nwrong: ~q => ~q~n", [Expr, R]), fail
     ),
-    (   sop(R)
+    (   sum_of_products(R)
     ->  true
     ;   format(user_error, "~nnot a sum of products: ~q => ~q~n", [Expr, R]), fail
     ).
@@ -153,17 +147,15 @@ test(accepted_cover_forms) :-
 
 test(constants_skip_espresso) :-
     % no variables, an empty ON-set and a full ON-set never reach espresso
-    setup_call_cleanup(setenv('ESPRESSO', '/nonexistent/espresso'),
+    with_espresso_env('/nonexistent/espresso',
         ( espresso_minimize(true & ~false, R1), R1 == true,
           espresso_minimize(a & ~a, R2), R2 == false,
-          espresso_minimize(a v ~a, R3), R3 == true ),
-        unsetenv('ESPRESSO')).
+          espresso_minimize(a v ~a, R3), R3 == true )).
 
 test(missing_espresso_is_an_error,
      [error(existence_error(program, espresso))]) :-
-    setup_call_cleanup(setenv('ESPRESSO', '/nonexistent/espresso'),
-        espresso_minimize(a & b v c, _),
-        unsetenv('ESPRESSO')).
+    with_espresso_env('/nonexistent/espresso',
+        espresso_minimize(a & b v c, _)).
 
 test(too_many_variables, [error(domain_error(at_most_variables(2), _))]) :-
     espresso_minimize(a & b & c, _, [max_vars(2)]).
@@ -238,7 +230,7 @@ test(fake_bridge_failure_reports_stderr,
 
 test(fake_bridge_noisy_stderr) :-
     % 1 MB on stderr before any stdout: must not block
-    with_fake_bridge("head -c 1000000 /dev/zero | tr '\\0' x >&2; exec espresso \"$2\"",
+    with_fake_bridge("head -c 1000000 /dev/zero | tr '\\0' x >&2; exec \"${ESPRESSO:-espresso}\" \"$2\"",
                      espresso_minimize((a & b) v (a & ~b) v c, R)),
     same_truth_table(R, a v c).
 
