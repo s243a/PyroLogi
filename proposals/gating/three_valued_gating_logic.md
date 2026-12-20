@@ -1,6 +1,6 @@
 # Three-valued gating logic over probability and confidence
 
-Status: theory draft, December 2026, revised after dot's first review. Not implemented. Nothing here is loaded
+Status: theory draft, December 2026, revised after dot's review. Not implemented. Nothing here is loaded
 by `init.pl` or the tests.
 
 ## The idea in one paragraph
@@ -89,6 +89,10 @@ figures taken from John's own export are aggregate counts.
   differently (e5's scores sit mostly high, so a fixed 0.25 would rule out
   almost nothing). Report the rule's cost (true home folders wrongly ruled
   out) and its gain (how much it shortens the list) together.
+- **(proposed, revised after review)** Tie the verdict to the event the data
+  measures. A gate trained on filings says "unlikely to be the *recorded
+  destination*", not "unlikely to belong". Membership (would the bookmark be
+  acceptable in F?) is a separate claim that needs its own evidence.
 
 ### What the labels can calibrate (revised after review)
 
@@ -102,8 +106,12 @@ So the labels calibrate the *recorded destination*, not acceptable folders.
   directly, one hit or miss per bookmark ("the recorded folder is in the
   top k"), and evaluate on a separate test split grouped by bookmark.
 - **Pair gate, if wanted:** fit score and hops jointly with a simple
-  regularized logistic model, and measure its uncertainty by resampling
-  whole bookmarks and refitting.
+  regularized logistic model, and choose the uncertainty method explicitly.
+  To use John's rule literally as posterior mass, the model must be Bayesian
+  (e.g. Bayesian logistic regression). Resampling whole bookmarks and
+  refitting (a bookmark bootstrap) gives a one-sided confidence bound
+  instead; its replicate fractions are not posterior probabilities, so the
+  rule then reads as "the 95% upper confidence bound is below 25%".
 - **Baseline:** Beta posteriors per (score band × hop distance) cell are a
   useful baseline, but naive pair counts overstate precision because pairs
   from one bookmark aren't independent. Pooling neighbouring bands with an
@@ -194,8 +202,11 @@ So the labels calibrate the *recorded destination*, not acceptable folders.
   encoding, "likely belongs" feeds the soft *for* wire and "likely doesn't
   belong" the soft *against* wire; both firing is a soft conflict to report.
 - **(proposed, revised after review)** Keep the *keep* mask separate from the
-  *show* bit: an unknown candidate is not shown as a likely match, but it is
-  not pruned either.
+  *show* bit, and keep soft conflicts out of the pruning path. After any hard
+  evidence is resolved, prune only on *against only*. Unknown and soft
+  conflict both stay in the candidate pool, with conflicts reported
+  separately. (A single posterior with these disjoint thresholds can't set
+  both bits; a soft conflict comes from combining sources or rules.)
 
 ## 10. Link to the GPU work: circuit IR and gated activations
 
@@ -212,7 +223,8 @@ So the labels calibrate the *recorded destination*, not acceptable folders.
 | Score from a jointly fitted model (sections 4, 6) | `affine` (relaxed mode); summing score and hop terms as *independent* evidence needs conditional likelihood ratios |
 | "Likely belongs" verdict | precomputed 0/1 bit (exact) or `boolean` on the model output → soft *for* wire |
 | "Likely doesn't belong" verdict | precomputed 0/1 bit (exact) or `boolean` → soft *against* wire |
-| Keep mask, separate from the show bit | `boolean`: keep = not "likely doesn't belong" |
+| Keep mask, separate from the show bit | `boolean`: keep = not (against ∧ ¬for), after hard evidence; a soft conflict is kept and flagged |
+| Soft-conflict flag | `boolean`: for ∧ against |
 | Let a candidate's value through only when its gate is open | `reglu(Out, Gate, Val)` = relu(Gate) · Val |
 | Compose verdicts with Kleene AND / OR | min / max, each affine plus ReLU |
 
