@@ -110,6 +110,27 @@ class TestKnowledgeRepresentation(unittest.TestCase):
         # The exception blocks the default but states no negative
         self.assertEqual(can_fly("robin"), Nothing())
     
+    def _known_false(self):
+        from core.knowledge import prolog
+        return [str(r["F"]) for r in prolog.query("known_false(F)")]
+    
+    def test_known_false_asserts_one_ground_fact(self):
+        """assert_known_false reads its text as one ground fact"""
+        self.assertTrue(assert_known_false("can_fly(kiwi)"))
+        self.assertIn("can_fly(kiwi)", self._known_false())
+        assert_is_a("kiwi", "bird")
+        self.assertEqual(can_fly("kiwi"), Just(False))
+    
+    def test_known_false_rejects_other_text(self):
+        """Malformed, nonground or query-shaped text asserts nothing"""
+        before = self._known_false()
+        for text in ["can_fly(", "can_fly(X)", "_",
+                     "can_fly(a)), retractall(known_false(_)",
+                     "can_fly(a). can_fly(b)", "can_fly(a) :- true, x(Y)",
+                     "'unclosed"]:
+            self.assertFalse(assert_known_false(text), text)
+            self.assertEqual(self._known_false(), before, text)
+    
     def test_adding_new_knowledge(self):
         """Test adding new knowledge dynamically"""
         # Add a new animal

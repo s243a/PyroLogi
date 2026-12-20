@@ -53,6 +53,35 @@ assert_is_a(X, Y) :-
 assert_known_false(Fact) :-
     assertz(known_false(Fact)).
 
+% assert_known_false_text(+Text): Text holds exactly one ground fact. It is
+% read as data, never run; anything else (a syntax error, more than one
+% term, a variable) fails and asserts nothing. For callers such as Python
+% that hold the fact as a string.
+assert_known_false_text(Text) :-
+    catch(read_one_term(Text, Fact), _, fail),
+    callable(Fact),
+    ground(Fact),
+    \+ clause_shaped(Fact),
+    assertz(known_false(Fact)).
+
+% Exactly one term, optionally ended by a full stop
+read_one_term(Text, Term) :-
+    split_string(Text, "", " \t\n\r", [Trimmed]),
+    (   string_concat(Body, ".", Trimmed) -> true ; Body = Trimmed ),
+    string_concat(Body, " .", Clause),
+    setup_call_cleanup(
+        open_string(Clause, In),
+        ( read_term(In, Term, [syntax_errors(error)]),
+          Term \== end_of_file,
+          read_term(In, End, [syntax_errors(error)]),
+          End == end_of_file ),
+        close(In)).
+
+clause_shaped((_ :- _)).
+clause_shaped((:- _)).
+clause_shaped((?- _)).
+clause_shaped((_ --> _)).
+
 % complete_is_a(E): E's categories are all listed by is_a_fact/2, so E is
 % no other category. is_a(E, C) is false for an unlisted C only if every
 % category E reaches (E included) is declared complete.
@@ -264,7 +293,9 @@ presumed_can_not_fly_in_domain(Domain, Animal) :-
 % states it (an explicit negative defeats the default), just(true) when a
 % category of Animal typically flies and Animal is no exception, otherwise
 % nothing. An exception only blocks the default: it proves no negative.
-% The answer is computed before it meets a bound Maybe.
+% The answer is computed before it meets a bound Maybe. Ask with a ground
+% Animal: with an unbound one the cuts stop at the first answer, so this
+% is not an enumerator.
 can_fly(Animal, Maybe) :-
     can_fly_value(Animal, Value),
     Maybe = Value.

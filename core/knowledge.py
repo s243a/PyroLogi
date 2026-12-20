@@ -136,20 +136,38 @@ def assert_exception(fact: str) -> bool:
     list(prolog.query(query))
     return True
 
+def _quote_atom(text: str) -> str:
+    """Write a Python string as a quoted Prolog atom (as
+    symbolic_logic.quote_atom does), so it reaches Prolog as data."""
+    out = []
+    for ch in str(text):
+        if ch == "\\":
+            out.append("\\\\")
+        elif ch == "'":
+            out.append("\\'")
+        elif ord(ch) < 0x20 or ord(ch) == 0x7f:
+            out.append(f"\\x{ord(ch):x}\\")
+        else:
+            out.append(ch)
+    return "'" + "".join(out) + "'"
+
 def assert_known_false(fact: str) -> bool:
     """
     State that a fact is false (explicit negative evidence). An exception
     only blocks a default; this is what makes can_fly give Just(False).
     
+    The text is passed to Prolog as data and read there as exactly one
+    ground fact; it is never run as a query.
+    
     Args:
-        fact: The fact that is false
+        fact: The fact that is false, e.g. "can_fly(penguin)"
         
     Returns:
-        bool: True if assertion was successful
+        bool: True if the fact was asserted, False if the text isn't one
+        ground fact (nothing is asserted then)
     """
-    query = f"assert_known_false({fact})"
-    list(prolog.query(query))
-    return True
+    query = f"assert_known_false_text({_quote_atom(fact)})"
+    return bool(list(prolog.query(query)))
 
 def typically(fact: str) -> bool:
     """

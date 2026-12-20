@@ -220,6 +220,21 @@ test(default_removed, R == nothing) :-
 test(bound_result_checked, fail) :-
     can_fly(eagle, nothing).
 
+% Text is read as one ground fact, never run
+test(known_false_text_one_fact, R == just(false)) :-
+    setup_call_cleanup(
+        assert_known_false_text("can_fly(eagle)."),
+        can_fly(eagle, R),
+        user:retract(known_false(can_fly(eagle)))).
+
+test(known_false_text_rejects, Before == After) :-
+    findall(F, known_false(F), Before),
+    forall(member(T, ["can_fly(", "can_fly(X)", "_", "a :- b",
+                      "can_fly(a). can_fly(b)",
+                      "can_fly(a)), retractall(known_false(_)"]),
+           assertion(\+ assert_known_false_text(T))),
+    findall(F, known_false(F), After).
+
 :- end_tests(can_fly_default).
 
 :- begin_tests(cycles, [setup(kb_setup), cleanup(kb_clear)]).
