@@ -1,6 +1,6 @@
 # Three-valued gating logic over probability and confidence
 
-Status: theory draft, December 2026. Not implemented. Nothing here is loaded
+Status: theory draft, December 2026, revised after dot's first review. Not implemented. Nothing here is loaded
 by `init.pl` or the tests.
 
 ## The idea in one paragraph
@@ -56,10 +56,14 @@ figures taken from John's own export are aggregate counts.
 - **(John)** Add a layer: a three-valued verdict is a statement about a fuzzy
   number. The claim "b belongs in F" carries an uncertain probability, and
   the verdict is about where that probability lies.
-- **(proposed)** Represent the fuzzy number as an interval: a 95% range for
-  P(b belongs in F). Ranker score and hop distance set the range; further
-  evidence narrows it. Kleene AND and OR are min and max on the range ends,
-  so the K3 truth tables still hold.
+- **(proposed)** Represent the fuzzy number as a posterior distribution for
+  P(b belongs in F), set by ranker score and hop distance and narrowed by
+  further evidence. The verdict reads posterior mass on each side of a
+  threshold (section 4).
+- **(proposed, revised after review)** Kleene AND and OR (min and max) apply
+  to the three-valued *verdicts*, not to the probabilities behind them.
+  Probabilities don't compose that way: two disjoint 40% events have an 80%
+  union, not 40%.
 
 ## 4. The thresholds
 
@@ -67,38 +71,54 @@ figures taken from John's own export are aggregate counts.
   chance of belonging is under 25%.
 - **(John)** "Likely belongs" is the mirror: more than 95% probability that
   the chance of belonging is 75% or more.
-- **(proposed)** Anything else is unknown: either the range sits in the
-  middle, or it is too wide to call. As a gate:
+- **(proposed)** Anything else is unknown. Test the posterior mass directly,
+  one-sided, as John's rule says. (Using the ends of a central 95% interval
+  instead would test at 97.5% on each side and make the gate stricter than
+  intended.) As a gate:
 
-| Value | Condition on the 95% range of P(belongs) | Gate action |
+| Value | Condition | Gate action |
 |---|---|---|
-| `just(true)` — likely belongs | lower end ≥ 0.75 | show / accept as candidate |
-| `just(false)` — likely doesn't belong | upper end < 0.25 | rule out |
-| `nothing` — unknown | otherwise | keep, needs more work |
+| `just(true)`: likely belongs | Pr(p ≥ 0.75 \| data) > 0.95 | show as candidate |
+| `just(false)`: likely doesn't belong | Pr(p < 0.25 \| data) > 0.95 | rule out |
+| `nothing`: unknown | otherwise | keep, needs more work |
 
 - **(John)** Example rule: if the embedding dot product is under 0.25 and the
   folder is more than two hops away, it likely doesn't belong.
 - **(proposed)** Keep the shape, but fit the numbers rather than pick 0.25 by
   hand. A dot product is not a probability, and encoders spread their scores
   differently (e5's scores sit mostly high, so a fixed 0.25 would rule out
-  almost nothing). Instead, on held-out filings, count for each
-  (score band × hop distance) cell how often the true folder lands there. A
-  Beta posterior on those counts gives the 95% range directly, and cells with
-  little data get wide ranges and so stay unknown on their own. Report the
-  rule's cost as the share of true folders it wrongly rules out, and its gain
-  as how much it shortens the list.
+  almost nothing). Report the rule's cost (true home folders wrongly ruled
+  out) and its gain (how much it shortens the list) together.
+
+### What the labels can calibrate (revised after review)
+
+Only one filing is observed per bookmark (section 1), so the data says where
+a bookmark *was filed*, not every folder where it *would be acceptable*.
+Counting every other folder as a "wrong" example would turn unobserved
+filings into millions of negatives and contradict the open-world reading.
+So the labels calibrate the *recorded destination*, not acceptable folders.
+
+- **First version: calibrate set statements.** Calibrate top-k coverage
+  directly, one hit or miss per bookmark ("the recorded folder is in the
+  top k"), and evaluate on a separate test split grouped by bookmark.
+- **Pair gate, if wanted:** fit score and hops jointly with a simple
+  regularized logistic model, and measure its uncertainty by resampling
+  whole bookmarks and refitting.
+- **Baseline:** Beta posteriors per (score band × hop distance) cell are a
+  useful baseline, but naive pair counts overstate precision because pairs
+  from one bookmark aren't independent. Pooling neighbouring bands with an
+  isotonic fit adds a monotonicity assumption; it does not add observations.
 
 ## 5. The asymmetry
 
 - **(John)** "Likely belongs" is harder to conclude than "likely doesn't
   belong".
-- **(proposed)** The data makes this concrete. About 20,000 bookmarks each
-  have one right folder and about 2,300 wrong ones. "Doesn't belong" cells see
-  millions of pairs and reach high confidence easily; "belongs" cells get one
-  example per bookmark and stay wide. A monotone (isotonic) fit across
-  neighbouring score bands can narrow the thin cells without inventing data.
-  Reaching "likely belongs" from scores alone will be rare; it usually needs
-  extra evidence (a nearby existing filing, the user's confirmation).
+- **(proposed)** The counts point the same way: about 20,000 bookmarks across
+  about 2,300 folders, one recorded destination each, so positive examples
+  are scarce. Per the caution above, the large number of unobserved pairs
+  can't simply be counted as negatives. Reaching "likely belongs" from
+  scores alone will be rare; it usually needs extra evidence (a nearby
+  existing filing, the user's confirmation).
 
 ## 6. Words, numbers and bits
 
@@ -113,16 +133,19 @@ figures taken from John's own export are aggregate counts.
   stated separately (very low … very high).
 - **(John)** Bits have nice unit properties: talk in bits above or below even
   odds, and select a modifier vocabulary based on bits.
-- **(proposed)** Use log-odds in bits, log2(p / (1 − p)). Independent pieces
-  of evidence then add.
+- **(proposed)** Use log-odds in bits, log2(p / (1 − p)). Evidence adds in
+  bits only when its likelihood ratios are conditionally independent; a
+  jointly fitted model avoids that assumption.
   - IPCC "likely" starts at about +0.96 bits (2:1) and "very likely" at
     +3.17 bits (9:1), so they are about two bits apart. What does hold neatly
     is the middle: "about as likely as not" is within about one bit of even.
   - A whole-bit vocabulary is a configurable alternative: +1 bit = 67%,
     +2 = 80%, +3 = 89%. It stays near IPCC at the first and third steps and
     adds a step between them.
-  - Priors in bits: one folder out of 2,288 starts at about −11.2 bits, so
-    reaching "likely" takes about 12 bits of evidence.
+  - Priors in bits: a uniform choice of one folder out of 2,288 starts at
+    about −11.2 bits, so reaching "likely" takes about 12 bits of evidence.
+    That uniform prior is for one recorded destination, not for belonging
+    in any of several acceptable folders.
 
 ## 7. Statements about sets
 
@@ -130,97 +153,107 @@ figures taken from John's own export are aggregate counts.
   statements about single folders, e.g. "the folder is likely in the top 10
   ranked items", because they relate to page sizes.
 - **(proposed)** A set statement is a hit rate (R@k / hit@k), which can be
-  measured directly; UnifyWeaver's curation metrics already compute R@1, R@5
-  and R@10. In bits, the top-10 set starts at about −7.8 bits rather than
-  −11.2, another reason set claims come easier. Measured top-10 and top-50
-  rates would read as "likely on page 1, very likely within five pages".
-  Caution: the hit rates quoted in the discussion (e5-base top-1 ≈ 41%,
-  top-10 ≈ 79%) come from the WordNet noun tree, not from the Pearltrees
-  folders. Those still need measuring.
+  measured directly, one hit or miss per bookmark; UnifyWeaver's curation
+  metrics already compute R@1, R@5 and R@10. In bits, the top-10 set starts
+  at about −7.8 bits rather than −11.2, another reason set claims come
+  easier. Measured top-10 and top-50 rates would read as "likely on page 1,
+  very likely within five pages". Caution: the hit rates quoted in the
+  discussion (e5-base top-1 ≈ 41%, top-10 ≈ 79%) come from the WordNet noun
+  tree, not from the Pearltrees folders. Those still need measuring.
 
-## 8. Confidence
+## 8. Confidence and precision
 
 - **(John)** Confidence is a second statement about a set. It depends on
   variability, which needs a large sample to estimate with high confidence.
-- **(proposed)** Define confidence as the width, in bits, of the 95% range of
-  the log-odds for a cell or set. The width shrinks roughly as 1/√n. A range
-  1 bit wide (±0.5 bit) needs about 130 held-out filings at even odds and
-  about 360 at 10%. A 1-bit width is a sensible target for "high confidence",
-  but it is not built in. John's rule from section 4 fits: "95% chance it's
-  under 25%" is "the top of the 95% range is below about −1.6 bits".
-- **(proposed)** As in IPCC, confidence should also drop when sources
-  disagree: two encoders giving different answers, or a calibration measured
-  on WordNet being applied to Pearltrees. Either widens the range.
+- **(proposed, revised after review)** Call the width, in bits, of the
+  log-odds' 95% interval *precision*. It shrinks roughly as 1/√n. As a
+  planning estimate (normal approximation, independent Bernoulli outcomes),
+  a 1-bit-wide interval (±0.5 bit) needs about 128 held-out bookmarks at even
+  odds and about 355 at 10%. A 1-bit width is a sensible target, not a
+  guarantee. John's rule from section 4 in bits: "95% chance it's under 25%"
+  is "the one-sided 95% upper bound of the log-odds is below about −1.6 bits".
+- **(proposed)** IPCC *confidence* is broader than precision: it also weighs
+  whether sources agree. Our analogues are two encoders giving different
+  answers, or a calibration measured on WordNet being applied to Pearltrees.
+  Either should lower confidence even when precision is high.
 
 ## 9. Why "gating"
 
 - **(John)** The three-valued logic assigns truth values to statements about
   probability and confidence, so it acts as a gating logic.
 - **(proposed)** The gate sits between a statistical layer (ranker scores,
-  calibrated ranges) and a logical layer (defaults, rules, K3 connectives).
-  The statistical layer never leaks raw scores into the logic; it only emits
-  `just(true)`, `just(false)` or `nothing` for a stated claim at a stated
-  threshold and confidence. Rules then compose gates with Kleene AND/OR, and
-  `nothing` routes the case to more work. This also fits the two-channel
-  (evidence for / evidence against) encoding in UnifyWeaver's WAM circuit IR
-  proposal (section A7): "likely belongs" feeds the *for* channel, "likely
-  doesn't belong" the *against* channel, and both firing is a conflict to
-  report, not to resolve silently.
+  calibrated posteriors) and a logical layer (defaults, rules, K3
+  connectives). The statistical layer never leaks raw scores into the logic;
+  it only emits `just(true)`, `just(false)` or `nothing` for a stated claim
+  at a stated threshold. Rules then compose verdicts with Kleene AND/OR, and
+  `nothing` routes the case to more work.
+- **(proposed, revised after review)** Both calibrated verdicts are *soft*
+  evidence. "Likely doesn't belong" must never assert
+  `known_false(belongs(...))` in PyroLogi, and never set the hard presence
+  bit P in UnifyWeaver's circuit IR (section A7). In the two-channel
+  encoding, "likely belongs" feeds the soft *for* wire and "likely doesn't
+  belong" the soft *against* wire; both firing is a soft conflict to report.
+- **(proposed, revised after review)** Keep the *keep* mask separate from the
+  *show* bit: an unknown candidate is not shown as a likely match, but it is
+  not pruned either.
 
 ## 10. Link to the GPU work: circuit IR and gated activations
 
 - **(John)** The gating logic fits the GPU work, such as UnifyWeaver's
   circuit IR, and the recent discussion of gated activations.
-- **(proposed)** Every step of the gate lowers onto the circuit IR's
+- **(proposed, revised after review)** The gate lowers onto the circuit IR's
   primitives (`affine`, `boolean`, `reglu`; see A7 and the defaults section
-  of `WAM_CIRCUIT_IR_PROPOSAL.md`):
+  of `WAM_CIRCUIT_IR_PROPOSAL.md`). In the exact mode, calibration runs
+  outside the circuit: the verdicts are precomputed as integer bits and fed
+  in, rather than promising exact fractional log-odds inside it.
 
 | Step in this note | Circuit primitive |
 |---|---|
-| Sum independent evidence in bits (section 6) | `affine`: log-odds add, so a calibrated score plus a hop-distance term is one weighted sum |
-| Range ends: centre ± half-width in bits (section 8) | `affine` on two wires |
-| "Likely belongs": lower end ≥ τ_hi | `boolean` comparison → *for* wire |
-| "Likely doesn't belong": upper end < τ_lo | `boolean` comparison → *against* wire |
-| "High confidence": width < w_max | `boolean` comparison → a confidence gate |
+| Score from a jointly fitted model (sections 4, 6) | `affine` (relaxed mode); summing score and hop terms as *independent* evidence needs conditional likelihood ratios |
+| "Likely belongs" verdict | precomputed 0/1 bit (exact) or `boolean` on the model output → soft *for* wire |
+| "Likely doesn't belong" verdict | precomputed 0/1 bit (exact) or `boolean` → soft *against* wire |
+| Keep mask, separate from the show bit | `boolean`: keep = not "likely doesn't belong" |
 | Let a candidate's value through only when its gate is open | `reglu(Out, Gate, Val)` = relu(Gate) · Val |
-| Compose claims with Kleene AND / OR | min / max, each affine plus ReLU |
+| Compose verdicts with Kleene AND / OR | min / max, each affine plus ReLU |
 
-- **(proposed)** That last row is the gated activation: a value branch
+- **(proposed)** The `reglu` row is the gated activation: a value branch
   multiplied by a gate branch, as in GLU-style layers (ReGLU, SwiGLU).
   Here the gate branch is not an opaque learned unit but the truth of a
-  stated claim about probability and confidence, so each gate has a
-  readable meaning ("this folder is likely within the top 10, with high
-  confidence").
-- **(proposed)** The two modes carry over unchanged. In exact mode the
-  thresholds are hard comparisons and the gates are 0/1. In the relaxed
-  mode used for training, each comparison becomes a steep sigmoid,
-  σ((x − τ)/T), the same device the circuit IR uses for its "hard-ish"
-  veto gate L. Gradients then reach the thresholds and the evidence
-  weights, while the exact mode keeps the K3 tables.
-- **(proposed)** The circuit IR's hard/soft split fits as well: a
-  calibrated "likely doesn't belong" is soft evidence (a default-strength
-  *against*), not a proof, so it should never set the Boolean presence bit
-  P that lets hard evidence veto defaults.
+  stated claim about probability, so each gate has a readable meaning
+  ("this folder is likely within the top 10").
+- **(proposed)** In the relaxed mode used for training, each threshold test
+  becomes a steep sigmoid, σ((x − τ)/T), the same device the circuit IR uses
+  for its "hard-ish" veto gate L, so gradients reach the thresholds and
+  model weights. The exact mode keeps the K3 tables.
+- **(proposed)** Both calibrated verdicts stay on the soft wires and never
+  set the Boolean presence bit P (section 9).
+
+## Where the pieces live (suggested in review)
+
+- **PyroLogi:** the verdict semantics (what `just(true)`, `just(false)` and
+  `nothing` mean for a probabilistic claim) and their provenance.
+- **UnifyWeaver:** ranker calibration, pruning metrics (exclusions and
+  savings) and the circuit lowering.
 
 ## Open questions
 
-1. Should the probability thresholds (25%, 75%) and the 95% level be fixed
+1. Should the probability thresholds (25%, 75%) and the 95% mass be fixed
    defaults or per-rule parameters?
 2. Which vocabulary ships by default: IPCC, the whole-bit scale, or numbers
    only?
-3. Is a cell keyed on (score band × hop distance) enough, or does folder size
-   or depth need to be a key too?
+3. Besides score and hop distance, does the calibration model need folder
+   size or depth as features?
 4. How should exceptions to the A ⊆ B default (topic-free folders) be
    declared: by hand, or detected from low internal similarity?
-5. Where does calibration live: in UnifyWeaver next to the ranker, with
-   PyroLogi only consuming three-valued verdicts?
-6. How should disagreement between encoders widen the range: a fixed
-   penalty in bits, or a mixture of their ranges?
-7. What happens to `maybe/2` when both gates fire: raise a conflict, as it
-   does for `known_false/1` today, or report it as a value?
-8. In the circuit, should the calibration table (score band × hop distance →
-   range) be an `index_read` over a frozen table, or a small learned
-   monotone function?
+5. The review suggests calibration in UnifyWeaver and verdict semantics in
+   PyroLogi (see above). Does John agree?
+6. How should disagreement between encoders lower confidence: a fixed
+   penalty in bits, or a mixture of their posteriors?
+7. How should a soft conflict (both verdicts firing) surface in PyroLogi,
+   given that `maybe/2` raises an error only for hard conflicts with
+   `known_false/1`?
+8. In the relaxed (training) mode, should the fitted calibration model be a
+   frozen table read with `index_read`, or a small learnable layer?
 
 ## Related
 
