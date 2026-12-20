@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Made-up data in the shape of a Pearltrees RDF export. No real account. -->
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+         xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#"
+         xmlns:dc="http://purl.org/dc/elements/1.1/"
+         xmlns:foaf="http://xmlns.com/foaf/0.1/"
+         xmlns:sioc="http://rdfs.org/sioc/ns#"
+         xmlns:pt="http://www.pearltrees.com/rdf/0.1/#">
+  <foaf:Person rdf:about="https://www.pearltrees.com/example_user">
+    <foaf:nick>example_user</foaf:nick>
+    <foaf:mbox rdf:resource="mailto:secret-marker@example.invalid"/>
+    <foaf:mbox_sha1sum>0000000000000000000000000000000000000000</foaf:mbox_sha1sum>
+    <sioc:UserAccount rdf:resource="https://www.pearltrees.com/example_user/account"/>
+  </foaf:Person>
+  <sioc:UserAccount rdf:about="https://www.pearltrees.com/example_user/account">
+    <sioc:account_of rdf:resource="https://www.pearltrees.com/example_user"/>
+    <sioc:ip_address>203.0.113.77</sioc:ip_address>
+  </sioc:UserAccount>
+  <pt:Tree rdf:about="https://www.pearltrees.com/t/example-root/id100">
+    <dc:title>Example root</dc:title>
+    <dc:creator rdf:resource="https://www.pearltrees.com/example_user"/>
+    <pt:treeId>100</pt:treeId>
+    <pt:assoId>100</pt:assoId>
+    <pt:lastUpdate>2026-01-01T00:00:00</pt:lastUpdate>
+    <pt:privacy>0</pt:privacy>
+  </pt:Tree>
+  <pt:Tree rdf:about="https://www.pearltrees.com/t/example-child/id101">
+    <dc:title xml:lang="en">Child collection</dc:title>
+    <pt:treeId>101</pt:treeId>
+    <pt:assoId>100</pt:assoId>
+    <pt:lastUpdate rdf:datatype="http://www.w3.org/2001/XMLSchema#dateTime">2026-01-02T00:00:00</pt:lastUpdate>
+    <pt:privacy>0</pt:privacy>
+  </pt:Tree>
+  <pt:RootPearl rdf:about="https://www.pearltrees.com/t/example-root/id100#rootpearl">
+    <dc:title>Example root</dc:title>
+    <pt:parentTree rdf:resource="https://www.pearltrees.com/t/example-root/id100"/>
+    <pt:inTreeSinceDate>2026-01-01T00:00:00</pt:inTreeSinceDate>
+    <pt:posOrder>1</pt:posOrder>
+  </pt:RootPearl>
+  <pt:RefPearl rdf:about="https://www.pearltrees.com/t/example-root/id100#item1">
+    <dc:title>Child collection</dc:title>
+    <rdfs:seeAlso rdf:resource="https://www.pearltrees.com/t/example-child/id101"/>
+    <pt:parentTree rdf:resource="https://www.pearltrees.com/t/example-root/id100"/>
+    <pt:inTreeSinceDate>2026-01-02T00:00:00</pt:inTreeSinceDate>
+    <pt:posOrder>2</pt:posOrder>
+  </pt:RefPearl>
+  <pt:PagePearl rdf:about="https://www.pearltrees.com/t/example-child/id101#item2">
+    <dc:title>An example page</dc:title>
+    <dc:identifier>https://example.org/page</dc:identifier>
+    <dc:description>A short made-up description.</dc:description>
+    <pt:parentTree rdf:resource="https://www.pearltrees.com/t/example-child/id101"/>
+    <pt:inTreeSinceDate>2026-01-03T00:00:00</pt:inTreeSinceDate>
+    <pt:posOrder>1</pt:posOrder>
+  </pt:PagePearl>
+  <pt:Note rdf:about="https://www.pearltrees.com/t/example-child/id101#note3">
+    <pt:noteText>A made-up note.</pt:noteText>
+    <pt:parentPearl rdf:resource="https://www.pearltrees.com/t/example-child/id101#item2"/>
+    <dc:date>2026-01-03</dc:date>
+  </pt:Note>
+</rdf:RDF>
