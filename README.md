@@ -128,16 +128,14 @@ PyroLogi includes a built-in help system. After `[init].`, from the Prolog
 console:
 
 ```prolog
-?- help.                    % General help
-?- help(hybrid_simplifier). % Module-specific help
-?- help(tests).             % Test-related help
-?- help(search(espresso)).  % Search the help topics
+?- pyrologi_help.                    % General help
+?- pyrologi_help(hybrid_simplifier). % Module-specific help
+?- pyrologi_help(tests).             % Test-related help
+?- pyrologi_help(search(espresso)).  % Search the help topics
 ```
 
-`help(Topic)` passes any topic PyroLogi doesn't have on to SWI-Prolog's own
-help, so `help(append/3)` still works. `pyrologi_help/0,1` take the same
-topics. If you used `help` before loading `init.pl`, SWI-Prolog keeps its own
-version for the session; use `pyrologi_help.` then.
+PyroLogi leaves SWI-Prolog's own `help/0` and `help/1` alone, so `help.`
+and `help(append/3)` still show SWI-Prolog's help.
 
 ## Extending the System
 

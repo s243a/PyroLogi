@@ -4,7 +4,7 @@
 %   swipl -g run_tests -t halt tests/prolog/test_quickstart.pl
 %
 % Loads init.pl the way the README does, then runs every `?- Goal.` line of
-% the README's "Prolog Interface" section and of help(examples), checking
+% the README's "Prolog Interface" section and of pyrologi_help(examples), checking
 % each against the answer line under it (`Result = Value.`, `true.` or
 % `false.`). A query with no answer line under it only has to succeed.
 %
@@ -17,6 +17,7 @@
 :- use_module(library(readutil)).
 :- use_module(library(lists)).
 :- use_module(library(apply)).
+:- use_module(library(process)).
 
 :- prolog_load_context(directory, Dir),
    retractall(quickstart_test_dir(_)),
@@ -210,42 +211,64 @@ test(default_configuration) :-
 
 :- begin_tests(help).
 
-test(help_is_pyrologi) :-
-    predicate_property(user:help, file(File)),
-    assertion(sub_atom(File, _, _, 0, 'help/prolog/help.pl')),
-    help_output(help, Text),
+test(general_page) :-
+    help_output(pyrologi_help, Text),
     assertion(sub_string(Text, _, _, _, "PyroLogi Symbolic Logic System")).
 
-test(help_topic) :-
-    help_output(help(tests), Text),
+test(topic_page) :-
+    help_output(pyrologi_help(tests), Text),
     assertion(sub_string(Text, _, _, _, "Test Suite")).
 
-test(help_alias) :-
-    help_output(help(hybrid_simplifier), Text),
+test(short_name) :-
+    help_output(pyrologi_help(hybrid_simplifier), Text),
     assertion(sub_string(Text, _, _, _, "Hybrid Boolean Simplifier")).
 
-test(help_search_ignores_case) :-
-    help_output(help(search('ESPRESSO')), Text),
+test(search_ignores_case) :-
+    help_output(pyrologi_help(search('ESPRESSO')), Text),
     assertion(sub_string(Text, _, _, _, "espresso_prolog")).
 
-% help/1 leaves no choice point behind, so backtracking into it doesn't
-% print the "Unknown Help Topic" page.
-test(help_topic_is_det) :-
-    with_output_to(string(_), findall(x, user:help(modules), Xs)),
+% pyrologi_help/0,1 leave no choice point behind, so backtracking into them
+% doesn't print the "Unknown Help Topic" page.
+test(deterministic) :-
+    with_output_to(string(_), findall(x, user:pyrologi_help(modules), Xs)),
     assertion(Xs == [x]),
-    with_output_to(string(_), findall(x, user:pyrologi_help(modules), Ys)),
+    with_output_to(string(_), findall(x, user:pyrologi_help(hybrid), Ys)),
     assertion(Ys == [x]),
-    with_output_to(string(_), findall(x, user:help, Zs)),
+    with_output_to(string(_), findall(x, user:pyrologi_help, Zs)),
     assertion(Zs == [x]).
 
-test(unknown_pyrologi_topic) :-
+test(unknown_topic) :-
     help_output(pyrologi_help(no_such_topic), Text),
     assertion(sub_string(Text, _, _, _, "Unknown Help Topic")).
 
-% Other topics go to SWI-Prolog's help.
-test(other_topics_reach_swi_help) :-
+% PyroLogi doesn't define help/0 or help/1, so SWI-Prolog's stay.
+test(swi_help_not_redefined) :-
+    forall(member(Head, [help, help(_)]),
+           ( predicate_property(user:Head, file(File))
+           ->  assertion(\+ sub_atom(File, _, _, 0, 'help/prolog/help.pl'))
+           ;   true
+           )),
     help_output(help(append/3), Text),
     assertion(\+ sub_string(Text, _, _, _, "PyroLogi")),
     assertion(sub_string(Text, _, _, _, "append(")).
 
+% Same in a fresh SWI-Prolog, whether SWI's help is used before or after
+% init.pl loads.
+test(swi_help_either_load_order) :-
+    quickstart_test_dir(Dir),
+    atom_concat(Dir, '/../../init.pl', Init),
+    format(atom(Load), "consult('~w')", [Init]),
+    Check = "with_output_to(string(S), help(append/3)), sub_string(S, _, _, _, \"append(\"), \\+ sub_string(S, _, _, _, \"PyroLogi\"), with_output_to(string(T), help), \\+ sub_string(T, _, _, _, \"PyroLogi\")",
+    swipl_ok([Load, Check]),
+    swipl_ok([Check, Load, Check]).
+
 :- end_tests(help).
+
+swipl_ok(Goals) :-
+    current_prolog_flag(executable, Swipl),
+    findall(Arg, (member(G, Goals), member(Arg, ['-g', G])), GoalArgs),
+    append(['-q'|GoalArgs], ['-t', halt], Args),
+    process_create(Swipl, Args,
+                   [stdout(null), stderr(null), process(Pid)]),
+    process_wait(Pid, Status),
+    assertion(Status == exit(0)).

@@ -48,14 +48,13 @@ pyrologi_help :-
     writeln('A powerful symbolic logic system with knowledge representation capabilities.'),
     writeln(''),
     writeln('Available help topics:'),
-    writeln('  help.                    - Show this general help'),
-    writeln('  help(modules).           - List all available modules'),
-    writeln('  help(module_name).       - Show help for a specific module'),
-    writeln('  help(predicates).        - List main predicates'),
-    writeln('  help(examples).          - Show usage examples'),
-    writeln('  help(tests).             - Show available tests'),
-    writeln('  help(search(keyword)).   - Search help topics'),
-    writeln('pyrologi_help/0,1 take the same topics.'),
+    writeln('  pyrologi_help.                    - Show this general help'),
+    writeln('  pyrologi_help(modules).           - List all available modules'),
+    writeln('  pyrologi_help(module_name).       - Show help for a specific module'),
+    writeln('  pyrologi_help(predicates).        - List main predicates'),
+    writeln('  pyrologi_help(examples).          - Show usage examples'),
+    writeln('  pyrologi_help(tests).             - Show available tests'),
+    writeln('  pyrologi_help(search(keyword)).   - Search help topics'),
     writeln(''),
     writeln('Getting started:'),
     writeln('  1. [init] loads the core; load other modules with ensure_loaded(core(module_name)).'),
@@ -63,13 +62,11 @@ pyrologi_help :-
     writeln('     Operators: ~ not, & and, v or, ==> implies, <=> iff.'),
     writeln('  3. Run tests using [tests(test_name)].'),
     writeln(''),
-    writeln('help(Topic) for any other topic goes to SWI-Prolog\'s help, for example'),
-    writeln('help(append/3). For SWI-Prolog\'s own page on a topic PyroLogi also uses,'),
-    writeln('call prolog_help:help(Topic).'),
+    writeln('For SWI-Prolog\'s own help, use help/0 and help/1, for example help(append/3).'),
     writeln('For more information, visit: https://github.com/s243a/PyroLogi').
 
 % Help with modules argument lists all modules
-pyrologi_help(modules) :-
+pyrologi_help_show(modules) :-
     print_header('Available Modules'),
     writeln('Core modules:'),
     writeln('  boolean_logic           - Core Boolean simplification'),
@@ -88,10 +85,10 @@ pyrologi_help(modules) :-
     writeln('Additional modules:'),
     writeln('  microtheory             - Microtheory implementation'),
     writeln(''),
-    writeln('Use help(module_name) for more information on a specific module.').
+    writeln('Use pyrologi_help(module_name) for more information on a specific module.').
 
 % Help for specific modules
-pyrologi_help(boolean_logic) :-
+pyrologi_help_show(boolean_logic) :-
     print_header('Boolean Logic Module'),
     writeln('Core module for Boolean expression representation and simplification.'),
     writeln(''),
@@ -108,9 +105,9 @@ pyrologi_help(boolean_logic) :-
     writeln('  multi_subst(a & b, [a=true, b=false], Result).   % Result = true&false'),
     writeln('  process(a & b, [a=true, b=false], Result).       % Result = false'),
     writeln(''),
-    writeln('See also: help(hybrid_boolean_simplifier), help(espresso_prolog).').
+    writeln('See also: pyrologi_help(hybrid_boolean_simplifier), pyrologi_help(espresso_prolog).').
 
-pyrologi_help(hybrid_boolean_simplifier) :-
+pyrologi_help_show(hybrid_boolean_simplifier) :-
     print_header('Hybrid Boolean Simplifier'),
     writeln('Advanced Boolean expression simplification system combining multiple approaches.'),
     writeln(''),
@@ -123,9 +120,9 @@ pyrologi_help(hybrid_boolean_simplifier) :-
     writeln('  simplify_hybrid((a & b) v (a & ~b), Result).     % Result = a'),
     writeln('  configure_hybrid([rule_based_first(false)]).     % go straight to Espresso'),
     writeln(''),
-    writeln('See also: help(boolean_logic), help(espresso_prolog).').
+    writeln('See also: pyrologi_help(boolean_logic), pyrologi_help(espresso_prolog).').
 
-pyrologi_help(espresso_prolog) :-
+pyrologi_help_show(espresso_prolog) :-
     print_header('Espresso Algorithm (Prolog)'),
     writeln('Prolog implementation of the Espresso logic minimization algorithm.'),
     writeln(''),
@@ -141,9 +138,9 @@ pyrologi_help(espresso_prolog) :-
     writeln('  minimize((a & b) v (a & ~b), Result).    % Result = a'),
     writeln('  trace_espresso(true).'),
     writeln(''),
-    writeln('See also: help(hybrid_boolean_simplifier).').
+    writeln('See also: pyrologi_help(hybrid_boolean_simplifier).').
 
-pyrologi_help(knowledge_rep) :-
+pyrologi_help_show(knowledge_rep) :-
     print_header('Knowledge Representation'),
     writeln('System for representing and reasoning about knowledge.'),
     writeln(''),
@@ -160,9 +157,9 @@ pyrologi_help(knowledge_rep) :-
     writeln('  assert_exception(can_fly(penguin)).'),
     writeln('  typically_can_fly(eagle).'),
     writeln(''),
-    writeln('See also: help(contextual_relations).').
+    writeln('See also: pyrologi_help(contextual_relations).').
 
-pyrologi_help(symbolic_logic) :-
+pyrologi_help_show(symbolic_logic) :-
     print_header('Symbolic Logic (Python Interface)'),
     writeln('Python interface for symbolic logic manipulation.'),
     writeln(''),
@@ -185,9 +182,9 @@ pyrologi_help(symbolic_logic) :-
     writeln('  expr = (a & b) | (a & ~b)'),
     writeln('  result = simplify(expr)'),
     writeln(''),
-    writeln('See also: help(boolean_logic), help(hybrid_boolean_simplifier).').
+    writeln('See also: pyrologi_help(boolean_logic), pyrologi_help(hybrid_boolean_simplifier).').
 
-pyrologi_help(contextual_relations) :-
+pyrologi_help_show(contextual_relations) :-
     print_header('Contextual Relations'),
     writeln('System for reasoning with contexts and contextual relationships.'),
     writeln(''),
@@ -202,10 +199,10 @@ pyrologi_help(contextual_relations) :-
     writeln('  in_context(eagle, air).'),
     writeln('  contextual_is_a(eagle, bird, air).'),
     writeln(''),
-    writeln('See also: help(knowledge_rep).').
+    writeln('See also: pyrologi_help(knowledge_rep).').
 
 % Help for special topics
-pyrologi_help(predicates) :-
+pyrologi_help_show(predicates) :-
     print_header('Main Predicates'),
     writeln('Core functionality predicates:'),
     writeln('  simplify/2              - Rule-based simplification'),
@@ -228,9 +225,9 @@ pyrologi_help(predicates) :-
     writeln('  multi_subst/3           - Multiple variable substitution'),
     writeln('  process/3               - Substitution and simplification'),
     writeln(''),
-    writeln('For predicate details, use help(module_name).').
+    writeln('For predicate details, use pyrologi_help(module_name).').
 
-pyrologi_help(examples) :-
+pyrologi_help_show(examples) :-
     print_header('Usage Examples'),
     writeln('Basic simplification:'),
     writeln('  ?- simplify((a & b) v (a & ~b), Result).'),
@@ -253,7 +250,7 @@ pyrologi_help(examples) :-
     writeln(''),
     writeln('For more examples, see the examples directory.').
 
-pyrologi_help(tests) :-
+pyrologi_help_show(tests) :-
     print_header('Test Suite'),
     writeln('plunit test files (run with run_tests):'),
     writeln('  test_maybe, test_quantifiers, test_knowledge_inference,'),
@@ -267,7 +264,7 @@ pyrologi_help(tests) :-
     writeln('Known gaps are listed in tests/KNOWN_FAILURES.md.').
 
 % Help search functionality
-pyrologi_help(search(Keyword)) :-
+pyrologi_help_show(search(Keyword)) :-
     atom(Keyword), !,
     format(atom(Title), 'Search Results for: ~w', [Keyword]),
     print_header(Title),
@@ -283,47 +280,39 @@ pyrologi_help(search(Keyword)) :-
         writeln('Found in the following topics:'),
         print_topics(Topics),
         writeln(''),
-        writeln('Use help(topic) to view full help for a topic.')
+        writeln('Use pyrologi_help(topic) to view full help for a topic.')
     ).
 
 % Fall back for unknown help topics
-pyrologi_help(Topic) :-
+pyrologi_help_show(Topic) :-
     \+ pyrologi_help_page(Topic),
     \+ ( nonvar(Topic), Topic = search(K), atom(K) ),
     print_header('Unknown Help Topic'),
     format('Sorry, no help available for "~w".~n', [Topic]),
     writeln(''),
     writeln('Try one of these:'),
-    writeln('  help.                   - General help'),
-    writeln('  help(modules).          - List all modules'),
-    writeln('  help(search(keyword)).  - Search help topics').
+    writeln('  pyrologi_help.                   - General help'),
+    writeln('  pyrologi_help(modules).          - List all modules'),
+    writeln('  pyrologi_help(search(keyword)).  - Search help topics').
 
 % ----------------------
 % Initialization
 % ----------------------
 
 % ----------------------
-% help/0 and help/1
+% pyrologi_help/1
 % ----------------------
 %
-% SWI-Prolog autoloads its own help/0 and help/1 (library(help)). Defining
-% them here, in user, makes `help.` show PyroLogi's help. help(Topic) shows
-% PyroLogi's page when Topic is one of its topics and passes any other topic
-% on to SWI-Prolog's help, so help(append/3) still works.
-%
-% If help/0 or help/1 was already used before this file is loaded, SWI-Prolog
-% has imported its own version and keeps it; pyrologi_help/0,1 always work.
+% pyrologi_help(Topic) shows one page and leaves no choice point. Topic can be
+% a page name, a short name (pyrologi_help_alias/2) or search(Keyword).
+% PyroLogi leaves SWI-Prolog's own help/0 and help/1 alone, so `help.` and
+% help(append/3) behave the same whether or not init.pl is loaded.
 
-:- use_module(library(help), []).   % load prolog_help without importing
-
-help :-
-    once(pyrologi_help).
-
-help(Topic) :-
-    pyrologi_help_topic(Topic, PyroTopic), !,
-    once(pyrologi_help(PyroTopic)).
-help(Topic) :-
-    prolog_help:help(Topic).
+pyrologi_help(Topic) :-
+    pyrologi_help_topic(Topic, Page), !,
+    once(pyrologi_help_show(Page)).
+pyrologi_help(Topic) :-
+    once(pyrologi_help_show(Topic)).        % "Unknown Help Topic" page
 
 % pyrologi_help_topic(+Topic, -PyroLogiTopic)
 % Topics PyroLogi answers itself, with a few short names.
@@ -352,4 +341,4 @@ pyrologi_help_page(examples).
 pyrologi_help_page(tests).
 
 % Add help info when loading
-:- format('PyroLogi Help System loaded. Type "help." for assistance.~n', []).
+:- format('PyroLogi Help System loaded. Type "pyrologi_help." for assistance.~n', []).

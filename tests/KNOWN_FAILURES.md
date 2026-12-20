@@ -51,7 +51,7 @@ compared results before Dec 2026, so they had shown as passes):
 ## README quickstart (passes)
 
 Fixed Dec 2026; `tests/prolog/test_quickstart.pl` runs every `?-` example in
-the README's "Prolog Interface" section and in `help(examples)`. Before:
+the README's "Prolog Interface" section and in `pyrologi_help(examples)`. Before:
 
 - `init.pl` didn't load `multi_subst/3` or `simplify_hybrid/2`. It now
   imports `multi_subst/3` and `process/3` from `python_bridge.pl` and loads
@@ -65,12 +65,12 @@ the README's "Prolog Interface" section and in `help(examples)`. Before:
   thread-local. `configure_hybrid/1` with a partial option list
   dropped the other defaults, and `simplify_hybrid/2` then failed; options
   not given now keep their defaults.
-- `help.` reached SWI-Prolog's own `help/0`. `help/prolog/help.pl` now
-  defines `help/0` and `help/1`; `help(Topic)` answers PyroLogi's topics
-  (plus `hybrid_simplifier`, `hybrid` and `espresso` as short names) and
-  passes other topics to SWI-Prolog's help. If `help` was used before
-  `init.pl` was loaded, SWI-Prolog keeps its own version; `pyrologi_help/0,1`
-  always work. The help pages' examples used the old `and` / `or` / `not`
+- The README said `help.` showed PyroLogi's help, but `help/0` is
+  SWI-Prolog's. PyroLogi's help is `pyrologi_help/0,1`, and the README now
+  says so; SWI-Prolog's `help/0,1` are left alone. `pyrologi_help/1` also
+  takes `hybrid_simplifier`, `hybrid` and `espresso` as short names, no
+  longer prints the "Unknown Help Topic" page on backtracking, and its search
+  ignores case. The help pages' examples used the old `and` / `or` / `not`
   syntax and named predicates that don't exist; they now match the code.
 
 ## Threads
