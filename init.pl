@@ -47,19 +47,36 @@ setup_paths :-
 % Optional modules (commented out for testing)
 % :- ensure_loaded('core/prolog/micro_theorms.pl').
 
+% Predicates the README quickstart uses.
+% multi_subst/3 and process/3 come from the Python bridge module; only these
+% two are imported, so files that define their own subst/4 still load.
+:- use_module('core/prolog/python_bridge', [multi_subst/3, process/3]).
+% simplify_hybrid/2 and configure_hybrid/1
+:- ensure_loaded('core/prolog/hybrid_simplifier.pl').
+
 % Load the help system
 :- ensure_loaded(help('help')).
 
 % Print initialization message
 :- writeln('PyroLogi core modules loaded.').
 
-% Print path information
+% Print the path aliases this file defines (not SWI-Prolog's own)
+pyrologi_alias(core).
+pyrologi_alias(algo).
+pyrologi_alias(rules).
+pyrologi_alias(storage).
+pyrologi_alias(security).
+pyrologi_alias(plugins).
+pyrologi_alias(tests).
+pyrologi_alias(help).
+pyrologi_alias(proto).
+pyrologi_alias(prolog_dir).
+
 print_paths :-
     writeln('Path aliases defined:'),
-    findall(Path-Dir, user:file_search_path(Path, Dir), Paths),
+    findall(Path-Dir,
+            ( pyrologi_alias(Path), user:file_search_path(Path, Dir) ),
+            Paths),
     maplist(print_path, Paths).
 
 :- print_paths.
-
-% Print helpful message about help system
-:- writeln('Help system loaded. Type "help." for assistance.').

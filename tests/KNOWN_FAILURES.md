@@ -29,7 +29,9 @@ compared results before Dec 2026, so they had shown as passes):
 
 ## Prolog: missing predicates
 
-- `semantically_equal/2`: `verify_hybrid.pl`, `enhanced_integration_test.pl`, `integration_test.pl`
+- `semantically_equal/2`: `verify_hybrid.pl`, `enhanced_integration_test.pl`, `integration_test.pl`,
+  `test_fixed_hybrid.pl` (it stopped earlier, silently, before
+  `simplify_hybrid/2` was fixed)
 - `enhanced_term_string/2`: `test_boolean_logic.pl`
 - `expr_size/2` not imported: `test_enhanced_logic.pl`
 - Test entry points that don't exist: `test_disagreement_set/0`,
@@ -46,11 +48,38 @@ compared results before Dec 2026, so they had shown as passes):
   `proto('truth_table_equivalence.pl')` need `init.pl`'s `proto` alias
   (`equivalence_methods_benchmark.pl`, `espresso_benchmark.pl`)
 
-## README quickstart
+## README quickstart (passes)
 
-- `multi_subst/3` and `simplify_hybrid/2` are not loaded by `init.pl`.
-- `help.` after `[init].` reaches SWI-Prolog's own `help/0`, not
-  `help/prolog/help.pl`.
+Fixed Dec 2026; `tests/prolog/test_quickstart.pl` runs every `?-` example in
+the README's "Prolog Interface" section and in `pyrologi_help(examples)`. Before:
+
+- `init.pl` didn't load `multi_subst/3` or `simplify_hybrid/2`. It now
+  imports `multi_subst/3` and `process/3` from `python_bridge.pl` and loads
+  `hybrid_simplifier.pl`. `test_knowledge_rep.pl` no longer defines its own
+  (unused) `multi_subst/3` and `subst/4`, which would clash with the import.
+- `simplify_hybrid/2` returned its input unchanged unless Espresso took over:
+  it put the input in its loop memory before the rule-based step, which then
+  skipped it. The memory also carried over between calls. It is now cleared
+  at the start of each call and put back when the call ends, so a call made
+  inside another doesn't reset the outer one's memory, and it is
+  thread-local. `configure_hybrid/1` with a partial option list
+  dropped the other defaults, and `simplify_hybrid/2` then failed; options
+  not given now keep their defaults.
+- The README said `help.` showed PyroLogi's help, but `help/0` is
+  SWI-Prolog's. PyroLogi's help is `pyrologi_help/0,1`, and the README now
+  says so; SWI-Prolog's `help/0,1` are left alone. `pyrologi_help/1` also
+  takes `hybrid_simplifier`, `hybrid` and `espresso` as short names, no
+  longer prints the "Unknown Help Topic" page on backtracking, and its search
+  ignores case. The help pages' examples used the old `and` / `or` / `not`
+  syntax and named predicates that don't exist; they now match the code.
+
+## Threads
+
+`simplify/2` (and so `simplify_hybrid/2`) is not thread-safe: the
+rule-based simplifier keeps global state, for example `cycle_detection.pl`'s
+`global_visited_exprs/1`. Run from several threads at once, calls sometimes
+fail, and once crashed SWI-Prolog 9.0.4 with a segmentation fault (checked
+Dec 2026 with 6 threads). Use them from one thread at a time.
 
 ## Python
 

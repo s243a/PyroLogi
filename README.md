@@ -61,11 +61,26 @@ Try an expression (operators: `~` not, `&` and, `v` or, `==>` implies, `<=>` iff
 ```prolog
 ?- simplify((a & b) v (a & ~b), Result).
 Result = a.
+
+?- simplify_hybrid((a & b & c) v (a & b & ~c), Result).
+Result = a&b.
 ```
 
-Not working yet (see `tests/KNOWN_FAILURES.md`): `multi_subst/3` and
-`simplify_hybrid/2` are not loaded by `init.pl`, and `help.` currently
-reaches SWI-Prolog's own help instead of PyroLogi's.
+Substitute values for variables. `multi_subst/3` only substitutes;
+`process/3` substitutes and then simplifies:
+```prolog
+?- multi_subst(a & b, [a=true, b=false], Result).
+Result = true&false.
+
+?- process(a & b, [a=true, b=false], Result).
+Result = false.
+```
+
+Call `simplify/2` and `simplify_hybrid/2` from one thread at a time: the
+rule-based simplifier keeps global state and is not thread-safe (see
+`tests/KNOWN_FAILURES.md`).
+
+`tests/prolog/test_quickstart.pl` runs every example in this section.
 
 ### Python Interface
 
@@ -109,13 +124,18 @@ print(f"Processed: {result}")  # Output: True
 
 ## Help System
 
-PyroLogi includes a built-in help system. From the Prolog console:
+PyroLogi includes a built-in help system. After `[init].`, from the Prolog
+console:
 
 ```prolog
-?- help.                    % General help
-?- help(hybrid_simplifier). % Module-specific help
-?- help(tests).             % Test-related help
+?- pyrologi_help.                    % General help
+?- pyrologi_help(hybrid_simplifier). % Module-specific help
+?- pyrologi_help(tests).             % Test-related help
+?- pyrologi_help(search(espresso)).  % Search the help topics
 ```
+
+PyroLogi leaves SWI-Prolog's own `help/0` and `help/1` alone, so `help.`
+and `help(append/3)` still show SWI-Prolog's help.
 
 ## Extending the System
 
@@ -134,6 +154,7 @@ Run the test suite:
 ```prolog
 ?- [tests('test_knowledge_rep')].   % runs on load
 ?- [tests('test_maybe')], run_tests.
+?- [tests('test_quickstart')], run_tests.
 ```
 
 Check test status and plans in `tests/TEST_PLAN.md`.
