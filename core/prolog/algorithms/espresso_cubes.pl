@@ -108,18 +108,31 @@ espresso_loop(F, R, K, Best) :-
 last_gasp(F, R, G) :-
     findall(C1, ( select(C, F, Others), reduce_cube(C, Others, C1), C1 \== C ),
             Reduced),
-    findall(P, ( member(C1, Reduced),
-                 (   expand_cube(C1, Reduced, R, P)
-                 ;   primes_above(C1, R, 200, Ps), member(P, Ps)
-                 ),
-                 \+ memberchk(P, F) ),
-            New0),
-    sort(New0, New),
-    New \== [],
-    length(F, LF), length(New, LN),
-    budget_check_count(LF + LN),
+    length(F, LF),
+    budget(Max),
+    foldl(gasp_primes(F, Reduced, R, LF, Max), Reduced, 0-[], _-New0),
+    New0 \== [],
+    reverse(New0, New),
     append(F, New, F1),
     irredundant(F1, G).
+
+% New primes for one reduced cube, added one at a time so the cover
+% never passes the budget
+gasp_primes(F, Reduced, R, LF, Max, C1, S0, S) :-
+    expand_cube(C1, Reduced, R, P1),
+    primes_above(C1, R, 200, Ps),
+    foldl(add_new_prime(F, LF, Max), [P1|Ps], S0, S).
+
+add_new_prime(F, LF, Max, P, K0-Acc, K-Acc1) :-
+    (   ( memberchk(P, F) ; memberchk(P, Acc) )
+    ->  K = K0, Acc1 = Acc
+    ;   K is K0 + 1,
+        (   Max \== inf, LF + K > Max
+        ->  resource_error(espresso_cubes)
+        ;   true
+        ),
+        Acc1 = [P|Acc]
+    ).
 
 %% cover_cost(+Cover, -Cubes-Literals)
 cover_cost(F, NC-NL) :-
@@ -370,6 +383,8 @@ complement(F, N, R) :-
 
 % ~(l1 & l2 & ...) = ~l1 v ~l2 v ...
 demorgan(C, R) :-
+    cube_literals(C, K),
+    budget_check_count(K),
     length(C, N),
     findall(D,
             ( nth1(J, C, X), X \== 2,

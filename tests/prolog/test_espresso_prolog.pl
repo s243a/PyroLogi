@@ -316,6 +316,9 @@ test(budget_product, [error(resource_error(espresso_cubes))]) :-
 test(budget_or_only, [error(resource_error(espresso_cubes))]) :-
     espresso_cubes_minimize(a v b v c v d v e, _, [max_cubes(3)]).
 
+test(budget_complement_of_a_conjunction, [error(resource_error(espresso_cubes))]) :-
+    espresso_cubes_minimize(a & b & c & d & e & f, _, [max_cubes(3)]).
+
 test(budget_is_per_call) :-
     catch(espresso_cubes_minimize(a v b v c v d v e, _, [max_cubes(3)]), _, true),
     espresso_cubes_minimize(a, R, [max_cubes(1)]),
