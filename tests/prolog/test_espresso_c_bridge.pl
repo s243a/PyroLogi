@@ -9,12 +9,20 @@
 % Every expression over 2 variables (all 16 functions) and a fixed set of
 % random expressions over 4 variables go through the C bridge; the result
 % must have the input's truth table and be a sum of products.
+%
+% The last suite compares the C program with the pure-Prolog Espresso
+% (espresso_cubes.pl) on every 3-variable function and on samples of 4- and
+% 5-variable functions and random expressions: both answers must have the
+% input's truth table, and their cube and literal totals are printed. Both
+% are heuristics, so neither has to beat the other.
 
 :- encoding(utf8).
 
 :- use_module('../../core/prolog/boolean_operators').
 :- use_module('../../core/prolog/algorithms/espresso_pla').
 :- use_module('../../core/prolog/algorithms/espresso_prolog').
+:- use_module('../../core/prolog/algorithms/espresso_cubes').
+:- use_module(espresso_test_support).
 :- use_module(library(plunit)).
 :- use_module(library(apply)).
 :- use_module(library(lists)).
@@ -235,3 +243,62 @@ test(fake_bridge_noisy_stderr) :-
     same_truth_table(R, a v c).
 
 :- end_tests(espresso_c_bridge).
+
+% ---------------------------------------------------------------------
+% The C program against the pure-Prolog Espresso
+% ---------------------------------------------------------------------
+
+% Both answers right; costs added to running totals n(Count, Cubes,
+% Literals, TimesSmaller) for Prolog and for C
+check_vs_prolog(Vars, Expr, P0-C0, P-C) :-
+    espresso_cubes_minimize(Expr, RP),
+    espresso_minimize(Expr, RC),
+    truth_table(Expr, Vars, T),
+    forall(member(Who-R, [prolog-RP, c-RC]),
+           (   truth_table(R, Vars, T), sum_of_products(R)
+           ->  true
+           ;   format(user_error, "~n~w wrong: ~q => ~q~n", [Who, Expr, R]), fail
+           )),
+    expr_cost(RP, PC-PL), expr_cost(RC, CC-CL),
+    P0 = n(N0, Pc0, Pl0, Pf0), C0 = n(N0, Cc0, Cl0, Cf0),
+    N is N0 + 1,
+    Pc is Pc0 + PC, Pl is Pl0 + PL, Cc is Cc0 + CC, Cl is Cl0 + CL,
+    (   PC-PL @< CC-CL -> Pf is Pf0 + 1, Cf = Cf0
+    ;   CC-CL @< PC-PL -> Cf is Cf0 + 1, Pf = Pf0
+    ;   Pf = Pf0, Cf = Cf0
+    ),
+    P = n(N, Pc, Pl, Pf), C = n(N, Cc, Cl, Cf).
+
+compare_with_prolog(Label, Vars, Exprs) :-
+    foldl(check_vs_prolog(Vars), Exprs, n(0,0,0,0)-n(0,0,0,0),
+          n(N,Pc,Pl,Pf)-n(N,Cc,Cl,Cf)),
+    format(user_error,
+           "~n~w: ~d functions. C ~d cubes ~d literals (smaller on ~d); Prolog ~d cubes ~d literals (smaller on ~d)~n",
+           [Label, N, Cc, Cl, Cf, Pc, Pl, Pf]).
+
+:- begin_tests(espresso_c_vs_prolog, [condition(espresso_available)]).
+
+test(all_three_variable_functions) :-
+    function_vars(3, Vs),
+    findall(E, ( between(0, 255, M), function_expr(Vs, M, E) ), Es),
+    compare_with_prolog('3 variables, all', Vs, Es).
+
+test(four_variable_functions_sample) :-
+    function_vars(4, Vs),
+    sample_masks(4, 300, 20261220, Ms),
+    findall(E, ( member(M, Ms), function_expr(Vs, M, E) ), Es),
+    compare_with_prolog('4 variables, sample', Vs, Es).
+
+test(five_variable_functions_sample) :-
+    function_vars(5, Vs),
+    sample_masks(5, 60, 20261221, Ms),
+    findall(E, ( member(M, Ms), function_expr(Vs, M, E) ), Es),
+    compare_with_prolog('5 variables, sample', Vs, Es).
+
+test(random_expressions) :-
+    numlist(1, 300, Ns),
+    set_random(seed(20261222)),
+    maplist([_, E]>>mixed_expr(5, E), Ns, Es),
+    compare_with_prolog('random expressions', [a, b, c, d, e], Es).
+
+:- end_tests(espresso_c_vs_prolog).
