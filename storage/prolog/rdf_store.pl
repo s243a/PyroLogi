@@ -1,7 +1,8 @@
 /*  rdf_store.pl - persistent RDF store on SWI-Prolog's rdf_persistency
 
-    One process owns a store directory (SWI locks it), and imports in it
-    run one at a time.  Imports are staged:
+    One process owns a store directory (SWI locks it).  Opening, closing
+    and importing share one mutex, so a close waits for a running import
+    and imports run one at a time.  Imports are staged:
 
       1. the file is checked: with every symbolic link in its path
          resolved, it must lie inside the import root (also resolved),
@@ -18,7 +19,12 @@
          replaced by the accepted triples.
 
     If any step fails, the target graph and the files on disk are left as
-    they were, and the staging graph is unloaded.  Reports and errors give
+    they were, and the staging graph is unloaded.
+
+    The import root is meant to be a trusted local directory on Linux or
+    WSL.  Paths are resolved POSIX-style and checked before the file is
+    opened, which keeps out links and .. but is not confinement against
+    files changed by another process between the check and the read.  Reports and errors give
     counts and predicate IRIs only, never subjects or literal values, and
     parser messages raised while importing are counted, not printed.
 */
@@ -55,6 +61,9 @@ default_limits([ max_bytes(67108864),           % 64 MB
 %   max_bytes(+N), max_triples(+N), max_literal_length(+N).
 
 rdf_store_open(Dir, Options) :-
+    with_mutex(rdf_store_lifecycle, open_store(Dir, Options)).
+
+open_store(Dir, Options) :-
     (   store_dir(_) -> throw(error(rdf_store_error(already_open), _)) ; true ),
     option(import_root(Root0), Options),
     !,
@@ -68,7 +77,7 @@ rdf_store_open(Dir, Options) :-
     rdf_attach_db(AbsDir, [concurrency(1)]),
     assertz(store_dir(AbsDir)),
     assertz(store_limits([import_root(Root)|Limits])).
-rdf_store_open(_, _) :-
+open_store(_, _) :-
     throw(error(rdf_store_error(missing_option(import_root)), _)).
 
 %!  rdf_store_close is det.
@@ -76,6 +85,9 @@ rdf_store_open(_, _) :-
 %   Flush and detach the store, and forget all triples in memory.
 
 rdf_store_close :-
+    with_mutex(rdf_store_lifecycle, close_store).
+
+close_store :-
     (   store_dir(_)
     ->  rdf_detach_db,
         rdf_reset_db,
@@ -101,17 +113,18 @@ rdf_store_count(_, 0).
 %   problem.
 
 rdf_store_import(File, Graph, Policy, Report) :-
-    (   store_dir(_) -> true ; throw(error(rdf_store_error(not_open), _)) ),
     must_be(atom, Graph),
     rdf_store_policy_check(Policy, PErrors),
     (   PErrors == [] -> true
     ;   throw(error(rdf_import_error(bad_policy(PErrors)), _))
     ),
-    store_limits(Limits),
-    with_mutex(rdf_store_import,
-               import_file(File, Graph, Policy, Limits, Report)).
+    with_mutex(rdf_store_lifecycle,
+               import_file(File, Graph, Policy, Report)).
 
-import_file(File, Graph, Policy, Limits, Report) :-
+import_file(File, Graph, Policy, Report) :-
+    (   store_limits(Limits) -> true
+    ;   throw(error(rdf_store_error(not_open), _))
+    ),
     safe_import_file(File, Limits, Path),
     staging_graph(Stage),
     setup_call_cleanup(

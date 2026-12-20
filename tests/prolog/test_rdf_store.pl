@@ -351,4 +351,28 @@ test(linked_parent_inside_allowed) :-
                          delete_directory_and_contents(Root) )),
     assertion(K > 0).
 
+%   A close issued while an import runs waits for it to finish.
+test(close_waits_for_import) :-
+    tmp_file(rdfsrc, Src), make_directory(Src),
+    atom_concat(Src, '/big.rdf', F),
+    write_big_export(F),
+    fresh_store(Dir),
+    rdf_store_open(Dir, [import_root(Src)]),
+    thread_create(catch(pearltrees_import(F, g, R), E, R = error(E)), Id, []),
+    sleep(0.3),
+    rdf_store_close,
+    thread_join(Id, Status),
+    rdf_store_open(Dir, [import_root(Src)]),
+    rdf_store_count(g, N),
+    rdf_store_close,
+    delete_directory_and_contents(Dir),
+    delete_directory_and_contents(Src),
+    assertion(Status == true),
+    assertion(R = [kept(126000)|_]),
+    assertion(N == 126000).
+
+test(import_needs_open_store, throws(error(rdf_store_error(not_open), _))) :-
+    fixture('pearltrees_synthetic.rdf', F),
+    pearltrees_import(F, g, _).
+
 :- end_tests(rdf_store).
