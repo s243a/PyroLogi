@@ -1,7 +1,7 @@
 # Three-valued gating logic over probability and confidence
 
-Status: theory draft, December 2026, revised after dot's review. Not implemented. Nothing here is loaded
-by `init.pl` or the tests.
+Status: theory draft, December 2026. Not implemented. Nothing here is
+loaded by `init.pl` or the tests.
 
 ## The idea in one paragraph
 
@@ -21,8 +21,8 @@ The theory is not specific to bookmarks.
 ### How to read this note
 
 - **(John)** marks ideas John stated in the discussion (Dec 20, 2026).
-- **(proposed)** marks the reviewer-facing working-out, which John has not
-  confirmed.
+- **(proposed)** marks working-out added while writing the note, which
+  John has not confirmed.
 - **Open questions** are collected at the end.
 
 No folder names, titles, URLs or account details appear here. The only
@@ -60,10 +60,26 @@ figures taken from John's own export are aggregate counts.
   P(b belongs in F), set by ranker score and hop distance and narrowed by
   further evidence. The verdict reads posterior mass on each side of a
   threshold (section 4).
-- **(proposed, revised after review)** Kleene AND and OR (min and max) apply
+- **(proposed)** Kleene AND and OR (min and max) apply
   to the three-valued *verdicts*, not to the probabilities behind them.
   Probabilities don't compose that way: two disjoint 40% events have an 80%
   union, not 40%.
+- **(proposed)** Confidence doesn't compose either. A Kleene AND of several
+  verdicts, each held at 95%, carries no 95% *joint* guarantee: the error
+  chances add up across conjuncts (by the union bound, up to 5% each). A
+  composed gate needs its own calibration, or a stricter level per
+  conjunct, if it is to be read as a 95% claim.
+- **(proposed)** Two encodings of the verdicts appear below, and Kleene
+  AND/OR looks different in each:
+
+| Encoding | Kleene AND | Kleene OR |
+|---|---|---|
+| One scalar wire, false/unknown/true = 0/1/2 | min | max |
+| Two channels (for, against) | (for₁ ∧ for₂, against₁ ∨ against₂) | (for₁ ∨ for₂, against₁ ∧ against₂) |
+
+  On the two-channel wires these are plain Boolean operations, and they also
+  carry the soft-conflict case (both channels on) that the scalar wire
+  can't represent.
 
 ## 4. The thresholds
 
@@ -89,12 +105,12 @@ figures taken from John's own export are aggregate counts.
   differently (e5's scores sit mostly high, so a fixed 0.25 would rule out
   almost nothing). Report the rule's cost (true home folders wrongly ruled
   out) and its gain (how much it shortens the list) together.
-- **(proposed, revised after review)** Tie the verdict to the event the data
+- **(proposed)** Tie the verdict to the event the data
   measures. A gate trained on filings says "unlikely to be the *recorded
   destination*", not "unlikely to belong". Membership (would the bookmark be
   acceptable in F?) is a separate claim that needs its own evidence.
 
-### What the labels can calibrate (revised after review)
+### What the labels can calibrate
 
 Only one filing is observed per bookmark (section 1), so the data says where
 a bookmark *was filed*, not every folder where it *would be acceptable*.
@@ -173,7 +189,7 @@ So the labels calibrate the *recorded destination*, not acceptable folders.
 
 - **(John)** Confidence is a second statement about a set. It depends on
   variability, which needs a large sample to estimate with high confidence.
-- **(proposed, revised after review)** Call the width, in bits, of the
+- **(proposed)** Call the width, in bits, of the
   log-odds' 95% interval *precision*. It shrinks roughly as 1/√n. As a
   planning estimate (normal approximation, independent Bernoulli outcomes),
   a 1-bit-wide interval (±0.5 bit) needs about 128 held-out bookmarks at even
@@ -195,13 +211,13 @@ So the labels calibrate the *recorded destination*, not acceptable folders.
   it only emits `just(true)`, `just(false)` or `nothing` for a stated claim
   at a stated threshold. Rules then compose verdicts with Kleene AND/OR, and
   `nothing` routes the case to more work.
-- **(proposed, revised after review)** Both calibrated verdicts are *soft*
+- **(proposed)** Both calibrated verdicts are *soft*
   evidence. "Likely doesn't belong" must never assert
   `known_false(belongs(...))` in PyroLogi, and never set the hard presence
   bit P in UnifyWeaver's circuit IR (section A7). In the two-channel
   encoding, "likely belongs" feeds the soft *for* wire and "likely doesn't
   belong" the soft *against* wire; both firing is a soft conflict to report.
-- **(proposed, revised after review)** Keep the *keep* mask separate from the
+- **(proposed)** Keep the *keep* mask separate from the
   *show* bit, and keep soft conflicts out of the pruning path. After any hard
   evidence is resolved, prune only on *against only*. Unknown and soft
   conflict both stay in the candidate pool, with conflicts reported
@@ -212,7 +228,7 @@ So the labels calibrate the *recorded destination*, not acceptable folders.
 
 - **(John)** The gating logic fits the GPU work, such as UnifyWeaver's
   circuit IR, and the recent discussion of gated activations.
-- **(proposed, revised after review)** The gate lowers onto the circuit IR's
+- **(proposed)** The gate lowers onto the circuit IR's
   primitives (`affine`, `boolean`, `reglu`; see A7 and the defaults section
   of `WAM_CIRCUIT_IR_PROPOSAL.md`). In the exact mode, calibration runs
   outside the circuit: the verdicts are precomputed as integer bits and fed
@@ -226,7 +242,8 @@ So the labels calibrate the *recorded destination*, not acceptable folders.
 | Keep mask, separate from the show bit | `boolean`: keep = not (against ∧ ¬for), after hard evidence; a soft conflict is kept and flagged |
 | Soft-conflict flag | `boolean`: for ∧ against |
 | Let a candidate's value through only when its gate is open | `reglu(Out, Gate, Val)` = relu(Gate) · Val |
-| Compose verdicts with Kleene AND / OR | min / max, each affine plus ReLU |
+| Compose verdicts with Kleene AND / OR, two-channel | `boolean`: AND = (for₁ ∧ for₂, against₁ ∨ against₂), OR = (for₁ ∨ for₂, against₁ ∧ against₂) |
+| Same, on a scalar 0/1/2 wire | min / max, each affine plus ReLU |
 
 - **(proposed)** The `reglu` row is the gated activation: a value branch
   multiplied by a gate branch, as in GLU-style layers (ReGLU, SwiGLU).
@@ -240,7 +257,7 @@ So the labels calibrate the *recorded destination*, not acceptable folders.
 - **(proposed)** Both calibrated verdicts stay on the soft wires and never
   set the Boolean presence bit P (section 9).
 
-## Where the pieces live (suggested in review)
+## Where the pieces live
 
 - **PyroLogi:** the verdict semantics (what `just(true)`, `just(false)` and
   `nothing` mean for a probabilistic claim) and their provenance.
@@ -257,13 +274,15 @@ So the labels calibrate the *recorded destination*, not acceptable folders.
    size or depth as features?
 4. How should exceptions to the A ⊆ B default (topic-free folders) be
    declared: by hand, or detected from low internal similarity?
-5. The review suggests calibration in UnifyWeaver and verdict semantics in
-   PyroLogi (see above). Does John agree?
+5. The split above puts calibration in UnifyWeaver and verdict semantics
+   in PyroLogi. Does John agree?
 6. How should disagreement between encoders lower confidence: a fixed
    penalty in bits, or a mixture of their posteriors?
-7. How should a soft conflict (both verdicts firing) surface in PyroLogi,
-   given that `maybe/2` raises an error only for hard conflicts with
-   `known_false/1`?
+7. How should a soft conflict (both verdicts firing) surface in PyroLogi?
+   `maybe/2` raises an error on a conflict, but `maybe_evidence/2` already
+   returns `positive`, `negative`, `none` or `conflict` without throwing.
+   Soft verdicts could reuse that shape, with a tag that tells a soft
+   conflict from a hard one.
 8. In the relaxed (training) mode, should the fitted calibration model be a
    frozen table read with `index_read`, or a small learnable layer?
 
