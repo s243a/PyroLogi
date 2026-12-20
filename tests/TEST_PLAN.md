@@ -48,8 +48,8 @@ This document outlines the testing strategy and checklist for the PyroLogi syste
 | Rule-Based Simplification  | ✅         | ✅                | Leverages boolean_logic tests             |
 | Truth Table Approach       | 🟡         | 🟡                | Add more complex expressions              |
 | Espresso Prolog Engine     | 🟡         | 🟡                | Need comprehensive test suite             |
-| Espresso Python Bridge     | 🔴         | 🔴                | Need to implement tests                   |
-| Espresso C Bridge          | 🔴         | 🔴                | Need to implement tests                   |
+| Espresso Python Bridge     | 🟢         | 🟢                | tests/test_espresso_bridges.py            |
+| Espresso C Bridge          | 🟢         | 🟢                | tests/prolog/test_espresso_c_bridge.pl    |
 | Engine Selection Logic     | 🟡         | 🟡                | Test with mock engines                    |
 | Configuration Options      | 🟡         | 🟡                | Test all configuration combinations       |
 | Problem Cases              | ✅         | ✅                | All specified problem cases covered       |
@@ -150,8 +150,8 @@ This document outlines the testing strategy and checklist for the PyroLogi syste
 
 ## Test Plan Tasks
 
-1. [ ] Implement missing tests for Espresso Python Bridge
-2. [ ] Implement missing tests for Espresso C Bridge
+1. [x] Implement missing tests for Espresso Python Bridge
+2. [x] Implement missing tests for Espresso C Bridge
 3. [ ] Expand test coverage for microtheories
 4. [ ] Implement performance tests
 5. [ ] Create automated regression test suite

@@ -25,8 +25,19 @@ The system automatically selects the appropriate strategy based on expression ch
 
 - `hybrid_boolean_simplifier.pl`: Main hybrid simplification system
 - `espresso_prolog.pl`: Pure Prolog implementation of Espresso algorithm
-- `espresso_python.py`: Python bridge to PyEDA's Espresso implementation
-- `espresso_c_bridge.sh`: Shell script bridge to C Espresso implementation
+- `core/espresso_python.py`: Python bridge to PyEDA's Espresso implementation
+  (`python core/espresso_python.py '(a & b) v (a & ~b)'` prints `a`)
+- `core/prolog/algorithms/espresso_pla.pl` + `core/bridges/espresso_c_bridge.sh`
+  (`.bat` on Windows): bridge to the Berkeley Espresso C program, used by
+  `set_espresso_implementation(c_bridge)`. The expression's truth table goes
+  to espresso as a PLA file (up to 16 variables by default), and the
+  minimized cover comes back as a sum of products; incomplete or malformed
+  output is an error, never a smaller function. If espresso is missing,
+  `c_bridge` reports it instead of falling back to the pure-Prolog version. The script also works on
+  its own: `core/bridges/espresso_c_bridge.sh '(a & b) v (a & ~b)'`.
+  `espresso` must be on PATH, or set `ESPRESSO=/path/to/espresso`; one way to
+  get it is to build https://github.com/classabbyamp/espresso-logic
+  (`cd espresso-src && make`).
 - `test_hybrid_simplifier.pl`: Comprehensive test suite
 - `example_usage.pl`: Example integration with your system
 

@@ -16,11 +16,14 @@
     % Testing/Debug (optional exports)
     test_espresso/1,              % test_espresso(+Expr)
     test_all_implementations/1,    % test_all_implementations(+Expr)
-    detect_available_implementations/0
+    detect_available_implementations/0,
+    set_espresso_c_bridge/1        % set_espresso_c_bridge(+ScriptPath)
 ]).
 
 % Import boolean_operators module for operator definitions and expression operations
 :- use_module('../boolean_operators.pl').
+:- use_module(espresso_pla, [espresso_minimize/2, espresso_available/0,
+                             espresso_c_bridge/1, set_espresso_c_bridge/1]).
 
 % Make trace flag dynamic so it can be changed
 :- dynamic trace_espresso_flag/1.
@@ -515,106 +518,24 @@ reduce_cube(Cube, _OtherCubes, Cube) :-
 % C Bridge Implementation
 % ----------------------
 
-% C bridge implementation (for Linux/Mac)
+% Both bridges run the Berkeley Espresso C program through
+% core/bridges/espresso_c_bridge.sh (or espresso_c_bridge.bat on Windows):
+% espresso_pla.pl writes the expression's truth table as a PLA file, the
+% script runs espresso on it, and the minimized cover is read back.
+% They throw an existence_error if espresso can't be found, rather than
+% returning the input unchanged.
+
+% C bridge implementation (Linux/Mac; on Windows it uses the .bat script)
 minimize_c_bridge(Expr, Result) :-
     trace_msg('Starting Espresso minimization (C bridge implementation)'),
     trace_msg(espresso_concat('Input expression: ', Expr)),
-    
-    % Create temporary files
-    tmp_file(input, InputFile),
-    tmp_file(output, OutputFile),
-    
-    % Convert expression to string format
-    term_string(Expr, ExprString),
-    
-    % Write expression to input file
-    open(InputFile, write, Stream),
-    write(Stream, ExprString),
-    close(Stream),
-    
-    % Build the command
-    atom_concat('./espresso_c_bridge.sh -f ', InputFile, Cmd1),
-    atom_concat(Cmd1, ' -o ', Cmd2),
-    atom_concat(Cmd2, OutputFile, Command),
-    
-    % Execute the bridge script
-    shell(Command, ExitCode),
-    
-    % Check if successful
-    (ExitCode = 0 ->
-        % Read result from output file
-        open(OutputFile, read, ResultStream),
-        read_string(ResultStream, _, ResultString),
-        close(ResultStream),
-        
-        % Convert string back to term
-        term_string(Result, ResultString)
-    ;
-        % If failed, return original expression
-        trace_msg('C bridge execution failed'),
-        Result = Expr
-    ),
-    
-    % Clean up temporary files
-    delete_file(InputFile),
-    delete_file(OutputFile).
+    espresso_minimize(Expr, Result),
+    trace_msg(espresso_concat('C bridge result: ', Result)).
 
-% Batch bridge implementation (for Windows)
+% Batch bridge implementation (Windows): same bridge, .bat script
 minimize_batch_bridge(Expr, Result) :-
     trace_msg('Starting Espresso minimization (Batch bridge implementation)'),
-    trace_msg(espresso_concat('Input expression: ', Expr)),
-    
-    % Create temporary files
-    tmp_file(input, InputFile),
-    tmp_file(output, OutputFile),
-    
-    % Convert expression to string format
-    term_string(Expr, ExprString),
-    
-    % Write expression to input file
-    open(InputFile, write, Stream),
-    write(Stream, ExprString),
-    close(Stream),
-    
-    % Build the command
-    atom_concat('espresso_c_bridge.bat -f ', InputFile, Cmd1),
-    atom_concat(Cmd1, ' -o ', Cmd2),
-    atom_concat(Cmd2, OutputFile, Command),
-    
-    % Execute the bridge script
-    shell(Command, ExitCode),
-    
-    % Check if successful
-    (ExitCode = 0 ->
-        % Read result from output file
-        open(OutputFile, read, ResultStream),
-        read_string(ResultStream, _, ResultString),
-        close(ResultStream),
-        
-        % Convert string back to term
-        term_string(Result, ResultString)
-    ;
-        % If failed, return original expression
-        trace_msg('Batch bridge execution failed'),
-        Result = Expr
-    ),
-    
-    % Clean up temporary files
-    delete_file(InputFile),
-    delete_file(OutputFile).
-
-% Helper predicate to create temporary file
-tmp_file(Base, Path) :-
-    atom_concat('/tmp/espresso_', Base, Base1),
-    atom_concat(Base1, '.tmp', Path).
-
-% Helper predicate to delete a file
-delete_file(File) :-
-    catch(
-        delete_file(File),
-        _,
-        true  % Ignore errors if file doesn't exist
-    ).
+    minimize_c_bridge(Expr, Result).
 
 % ----------------------
 % Helper Predicates
@@ -698,28 +619,12 @@ detect_available_implementations :-
     writeln('Detecting available Espresso implementations:'),
     writeln('1. Prolog implementation (always available)'),
     
-    % Check for C bridge
-    catch(
-        shell('which ./espresso_c_bridge.sh', ExitCode1),
-        _,
-        ExitCode1 = 1
-    ),
-    (ExitCode1 = 0 -> 
-        writeln('2. C bridge implementation (available)')
-    ;
-        writeln('2. C bridge implementation (not available)')
-    ),
-    
-    % Check for Batch bridge
-    catch(
-        shell('where espresso_c_bridge.bat', ExitCode2),
-        _,
-        ExitCode2 = 1
-    ),
-    (ExitCode2 = 0 -> 
-        writeln('3. Batch bridge implementation (available)')
-    ;
-        writeln('3. Batch bridge implementation (not available)')
+    espresso_c_bridge(Script),
+    (   espresso_available, exists_file(Script)
+    ->  format('2. C bridge implementation (available: ~w)~n', [Script])
+    ;   espresso_available
+    ->  format('2. C bridge implementation (not available: no ~w)~n', [Script])
+    ;   writeln('2. C bridge implementation (not available: espresso not found)')
     ).
 
 % Some test cases
