@@ -13,14 +13,21 @@ Report = [kept(215789), dropped([...])].
 ?- rdf_store_close.
 ```
 
-- **One owner:** SWI locks the store directory, so one process owns it.
-  Restarting reads the whole store back into memory.
-- **Staged imports:** a file must be inside `import_root`, not a symlink,
-  and within `max_bytes` (default 64 MB). It is parsed into a staging graph
-  that is never saved. Any parser error or warning, an unexpected
+- **One owner:** SWI locks the store directory, so one process owns it,
+  and imports run one at a time. Restarting reads the whole store back
+  into memory.
+- **Staged imports:** with every symbolic link in its path resolved, a file
+  must lie inside `import_root` and be within `max_bytes` (default 64 MB).
+  It is parsed, with the loader's cache off, into a freshly named staging
+  graph that is never saved. Any parser error or warning, an unexpected
   predicate, a malformed term, or more than `max_triples` (default
   2,000,000) or `max_literal_length` (default 100,000) stops the import,
   and the target graph and the files on disk stay as they were.
+  `max_triples` is checked after parsing, so it doesn't bound the parser's
+  own memory; `max_bytes` does that.
+- **Replace by default:** an import replaces one named graph in one
+  transaction, so readers never see half of it. Keeping old exports is a
+  matter of importing each into its own graph name.
 - **Policies:** an import names the exact predicate IRIs it keeps
   (`allow`) and drops (`drop`). Anything else makes it fail.
 - **Quiet:** reports and errors give counts and predicate IRIs only, never
@@ -31,7 +38,7 @@ The Pearltrees policy (`plugins/pearltrees/prolog/pearltrees.pl`) drops the
 account fields of an export (e-mail, its hash, IP address, nickname and
 account links) before anything is saved.
 
-Tests: `swipl -g run_tests -t halt tests/prolog/test_rdf_store.pl` (18 tests,
+Tests: `swipl -g run_tests -t halt tests/prolog/test_rdf_store.pl` (23 tests,
 made-up data only).
 
 Not ported yet from the archive: the Python wrappers, contexts and

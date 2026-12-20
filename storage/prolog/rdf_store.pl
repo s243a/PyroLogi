@@ -1,11 +1,15 @@
 /*  rdf_store.pl - persistent RDF store on SWI-Prolog's rdf_persistency
 
-    One process owns a store directory (SWI locks it).  Imports are staged:
+    One process owns a store directory (SWI locks it), and imports in it
+    run one at a time.  Imports are staged:
 
-      1. the file is checked (inside the import root, not a symlink,
-         size within max_bytes);
-      2. it is parsed into a staging graph that is never journaled; any
-         parse error or warning makes the import fail;
+      1. the file is checked: with every symbolic link in its path
+         resolved, it must lie inside the import root (also resolved),
+         and its size must be within max_bytes;
+      2. it is parsed, with the loader's cache off, into a fresh staging
+         graph that is never journaled; any parse error or warning makes
+         the import fail.  max_triples is checked after parsing, so it
+         does not bound the parser's own memory;
       3. every triple is checked against a policy: subject IRI or blank
          node, predicate an exact IRI the policy allows or drops, object
          an IRI, blank node or literal (plain, typed or language-tagged)
@@ -34,6 +38,7 @@
 :- use_module(library(option)).
 :- use_module(library(error)).
 :- use_module(library(pairs)).
+:- use_module(library(uuid)).
 
 :- dynamic   store_dir/1, store_limits/1.
 :- thread_local importing/0, import_problem/1.
@@ -54,7 +59,8 @@ rdf_store_open(Dir, Options) :-
     option(import_root(Root0), Options),
     !,
     must_be(atomic, Dir),
-    absolute_file_name(Root0, Root, [file_type(directory), access(read)]),
+    absolute_file_name(Root0, Root1, [file_type(directory), access(read)]),
+    resolve_path(Root1, Root),
     default_limits(Defaults),
     findall(L, ( member(D, Defaults), functor(D, N, 1), functor(L, N, 1),
                  ( option(L, Options) -> true ; L = D ) ), Limits),
@@ -102,12 +108,16 @@ rdf_store_import(File, Graph, Policy, Report) :-
     ;   throw(error(rdf_import_error(bad_policy(PErrors)), _))
     ),
     store_limits(Limits),
+    with_mutex(rdf_store_import,
+               import_file(File, Graph, Policy, Limits, Report)).
+
+import_file(File, Graph, Policy, Limits, Report) :-
     safe_import_file(File, Limits, Path),
-    staging_graph(Graph, Stage),
+    staging_graph(Stage),
     setup_call_cleanup(
         true,
         import_staged(Path, Stage, Graph, Policy, Limits, Report),
-        rdf_unload_graph(Stage)).
+        ( rdf_graph(Stage) -> rdf_unload_graph(Stage) ; true )).
 
 import_staged(Path, Stage, Graph, Policy, Limits, Report) :-
     parse_into(Path, Stage),
@@ -143,7 +153,8 @@ parse_into(Path, Stage) :-
     retractall(import_problem(_)),
     setup_call_cleanup(
         asserta(importing),
-        catch(rdf_load(Path, [graph(Stage), format(xml), silent(true)]),
+        catch(rdf_load(Path, [graph(Stage), format(xml), silent(true),
+                              cache(false)]),
               E, (assertz(import_problem(exception)), parse_exception(E))),
         retractall(importing)),
     findall(K, import_problem(K), Ks),
@@ -165,8 +176,16 @@ user:message_hook(_Term, Kind, _Lines) :-
     memberchk(Kind, [error, warning]),
     assertz(import_problem(Kind)).
 
-staging_graph(Graph, Stage) :-
-    atomic_list_concat(['_staging_', Graph], Stage).
+%   A staging graph name that no graph in memory or on disk uses, so
+%   switching its persistency off cannot touch an existing graph.
+
+staging_graph(Stage) :-
+    repeat,
+    uuid(Id),
+    atom_concat('_staging_', Id, Stage),
+    \+ rdf_graph(Stage),
+    \+ ( rdf_graph_property(Stage, _) ),
+    !.
 
 %   Check every triple of Stage; fail the import on the first problem.
 %   Dropped is a list of PredIRI-Count for the dropped predicates seen.
@@ -248,20 +267,54 @@ safe_import_file(File, Limits, Path) :-
     (   atomic(File) -> true
     ;   throw(error(rdf_import_error(bad_path), _))
     ),
-    absolute_file_name(File, Path),
+    absolute_file_name(File, Abs),
+    (   catch(resolve_path(Abs, Path), _, fail) -> true
+    ;   throw(error(rdf_import_error(bad_path), _))
+    ),
     (   inside_dir(Path, Root) -> true
     ;   throw(error(rdf_import_error(outside_import_root), _))
     ),
     (   exists_file(Path) -> true
     ;   throw(error(rdf_import_error(no_such_file), _))
     ),
-    (   read_link(Path, _, _)
-    ->  throw(error(rdf_import_error(symlink), _))
-    ;   true
-    ),
     size_file(Path, Size),
     (   Size =< MaxBytes -> true
     ;   throw(error(rdf_import_error(too_large(Size, MaxBytes)), _))
+    ).
+
+%!  resolve_path(+Abs, -Real) is semidet.
+%
+%   Real is Abs with every symbolic link in every component followed,
+%   and . and .. removed, like realpath(3).  Fails after 40 links.
+
+resolve_path(Abs, Real) :-
+    atomic_list_concat(Parts, '/', Abs),
+    resolve_parts(Parts, [], 40, RevReal),
+    reverse(RevReal, RealParts),
+    (   RealParts == [] -> Real = '/'
+    ;   atomic_list_concat([''|RealParts], '/', Real)
+    ).
+
+resolve_parts([], Done, _, Done).
+resolve_parts([P|Ps], Done, N, Out) :-
+    (   ( P == '' ; P == '.' )
+    ->  resolve_parts(Ps, Done, N, Out)
+    ;   P == '..'
+    ->  ( Done = [_|Up] -> true ; Up = [] ),
+        resolve_parts(Ps, Up, N, Out)
+    ;   reverse([P|Done], Cur),
+        atomic_list_concat([''|Cur], '/', CurPath),
+        (   read_link(CurPath, _, Target)
+        ->  N > 0, N1 is N - 1,
+            atomic_list_concat(TParts, '/', Target),
+            (   sub_atom(Target, 0, 1, _, '/')
+            ->  Base = []
+            ;   Base = Done
+            ),
+            append(TParts, Ps, Rest),
+            resolve_parts(Rest, Base, N1, Out)
+        ;   resolve_parts(Ps, [P|Done], N, Out)
+        )
     ).
 
 inside_dir(Path, Dir) :-

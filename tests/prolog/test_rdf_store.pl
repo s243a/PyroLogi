@@ -259,4 +259,96 @@ test(restart_keeps_every_triple_large) :-
     assertion(K == 126000),
     assertion(N == K).
 
+%   The same triples in two live graphs: both must come back whole.
+test(restart_keeps_overlapping_graphs) :-
+    tmp_file(rdfsrc, Src), make_directory(Src),
+    atom_concat(Src, '/big.rdf', F),
+    write_big_export(F),
+    fresh_store(Dir),
+    rdf_store_open(Dir, [import_root(Src)]),
+    pearltrees_import(F, g1, [kept(K1)|_]),
+    pearltrees_import(F, g2, [kept(K2)|_]),
+    rdf_store_close,
+    rdf_store_open(Dir, [import_root(Src)]),
+    rdf_store_count(g1, N1),
+    rdf_store_count(g2, N2),
+    rdf_store_close,
+    delete_directory_and_contents(Dir),
+    delete_directory_and_contents(Src),
+    assertion(K1-K2 == 126000-126000),
+    assertion(N1-N2 == K1-K2).
+
+%   A saved graph whose name looks like a staging graph is not touched.
+test(graph_named_like_staging_survives) :-
+    fresh_store(Dir),
+    fixture('pearltrees_synthetic.rdf', F),
+    open_store(Dir),
+    rdf_assert('http://example.org/s', 'http://example.org/p', literal(kept), '_staging_g'),
+    rdf_store_close,
+    open_store(Dir),
+    pearltrees_import(F, g, _),
+    rdf_store_close,
+    open_store(Dir),
+    findall(O, rdf(_, _, O, '_staging_g'), Os),
+    rdf_store_close,
+    delete_directory_and_contents(Dir),
+    assertion(Os == [literal(kept)]).
+
+%   The loader's cache is off: an import adds no files next to the
+%   source, even where a .cache directory would let rdf_load/2 write one.
+test(no_files_left_in_import_root) :-
+    tmp_file(rdfroot, Root), make_directory(Root),
+    atom_concat(Root, '/.cache', CacheDir), make_directory(CacheDir),
+    fixture('pearltrees_synthetic.rdf', F),
+    atom_concat(Root, '/x.rdf', X), copy_file(F, X),
+    tree_files(Root, Before),
+    fresh_store(Dir),
+    setup_call_cleanup(rdf_store_open(Dir, [import_root(Root)]),
+                       pearltrees_import(X, g, _),
+                       rdf_store_close),
+    tree_files(Root, After),
+    delete_directory_and_contents(Dir),
+    delete_directory_and_contents(Root),
+    assertion(After == Before).
+
+tree_files(Dir, Files) :-
+    findall(P, directory_member(Dir, P, [recursive(true)]), Ps),
+    msort(Ps, Files).
+
+%   A parent directory that is a link to somewhere outside the root.
+test(linked_parent_outside_refused, throws(error(rdf_import_error(outside_import_root), _))) :-
+    tmp_file(rdfroot, Root), make_directory(Root),
+    tmp_file(rdfoutside, Out), make_directory(Out),
+    fixture('pearltrees_synthetic.rdf', F),
+    atom_concat(Out, '/x.rdf', OutF), copy_file(F, OutF),
+    atom_concat(Root, '/linked', Link),
+    link_file(Out, Link, symbolic),
+    atom_concat(Link, '/x.rdf', Via),
+    fresh_store(Dir),
+    setup_call_cleanup(rdf_store_open(Dir, [import_root(Root)]),
+                       pearltrees_import(Via, g, _),
+                       ( rdf_store_close,
+                         delete_directory_and_contents(Dir),
+                         delete_file(Link),
+                         delete_directory_and_contents(Root),
+                         delete_directory_and_contents(Out) )).
+
+%   A link that stays inside the root is followed.
+test(linked_parent_inside_allowed) :-
+    tmp_file(rdfroot, Root), make_directory(Root),
+    atom_concat(Root, '/real', Real), make_directory(Real),
+    fixture('pearltrees_synthetic.rdf', F),
+    atom_concat(Real, '/x.rdf', RealF), copy_file(F, RealF),
+    atom_concat(Root, '/linked', Link),
+    link_file('real', Link, symbolic),
+    atom_concat(Link, '/x.rdf', Via),
+    fresh_store(Dir),
+    setup_call_cleanup(rdf_store_open(Dir, [import_root(Root)]),
+                       pearltrees_import(Via, g, [kept(K)|_]),
+                       ( rdf_store_close,
+                         delete_directory_and_contents(Dir),
+                         delete_file(Link),
+                         delete_directory_and_contents(Root) )),
+    assertion(K > 0).
+
 :- end_tests(rdf_store).
