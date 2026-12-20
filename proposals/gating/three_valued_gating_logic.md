@@ -1,7 +1,10 @@
 # Three-valued gating logic over probability and confidence
 
-Status: theory draft, December 2026. Not implemented. Nothing here is
-loaded by `init.pl` or the tests.
+Status: theory draft, December 2026. The verdict semantics of sections 4
+and 9 (soft verdicts, combining sources, the gate and the keep mask) are in
+`core/prolog/soft_verdict.pl`, tested on made-up data in
+`tests/prolog/test_soft_verdict.pl`. Calibration and the circuit lowering
+are not implemented here.
 
 ## The idea in one paragraph
 
@@ -282,13 +285,17 @@ So the labels calibrate the *recorded destination*, not acceptable folders.
    `maybe/2` raises an error on a conflict, but `maybe_evidence/2` already
    returns `positive`, `negative`, `none` or `conflict` without throwing.
    Soft verdicts could reuse that shape, with a tag that tells a soft
-   conflict from a hard one.
+   conflict from a hard one. (Done this way in `soft_verdict.pl`:
+   `soft_evidence/2` returns `likely`, `unlikely`, `unknown` or `conflict`,
+   and `gate/2` tags a conflict as `hard_conflict` or `soft_conflict`.)
 8. In the relaxed (training) mode, should the fitted calibration model be a
    frozen table read with `index_read`, or a small learnable layer?
 
 ## Related
 
 - `core/prolog/maybe.pl`: the open-world three-valued reading this builds on.
+- `core/prolog/soft_verdict.pl`: soft verdicts from calibration counts and
+  the hard-then-soft gate.
 - UnifyWeaver `docs/proposals/WAM_CIRCUIT_IR_PROPOSAL.md`, section A7
   (K3 and the two-channel encoding).
 - UnifyWeaver `docs/proposals/CURATION_QUALITY_METRICS.md` (R@k metrics).

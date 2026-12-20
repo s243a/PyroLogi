@@ -155,6 +155,7 @@ Run the test suite:
 ?- [tests('test_knowledge_rep')].   % runs on load
 ?- [tests('test_maybe')], run_tests.
 ?- [tests('test_quickstart')], run_tests.
+?- [tests('test_soft_verdict')], run_tests.
 ```
 
 Check test status and plans in `tests/TEST_PLAN.md`.
