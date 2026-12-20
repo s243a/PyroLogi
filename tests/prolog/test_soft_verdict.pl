@@ -194,6 +194,9 @@ user:soft_source(belongs(b8, folder_h), verdict(likely)).               % precom
 user:soft_source(belongs(b8, folder_i), hits(60, 100)).
 user:soft_policy(belongs(b8, folder_i), []).
 user:soft_policy(belongs(b8, folder_i), [mass(0.9)]).                   % two policies
+user:soft_policy(belongs(b8, folder_j), [mass(2)]).                     % bad value, no sources
+user:soft_source(belongs(b8, folder_k), hits(5, 10, [prior(1, 1)])).
+user:soft_policy(belongs(b8, folder_k), [prior(0, 1)]).                 % bad prior, hidden by source
 
 :- begin_tests(gate).
 
@@ -250,6 +253,16 @@ test(cutoff_per_source_rejected, [throws(error(domain_error(_, high(0.5)), _))])
 
 test(verdict_source_rejected, [throws(error(domain_error(soft_source, verdict(likely)), _))]) :-
     soft_evidence(belongs(b8, folder_h), _).
+
+test(bad_policy_value_without_sources, [throws(error(domain_error(_, 2), _))]) :-
+    soft_evidence(belongs(b8, folder_j), _).
+
+test(bad_policy_prior_not_hidden_by_source, [throws(error(type_error(positive_integer, 0), _))]) :-
+    soft_evidence(belongs(b8, folder_k), _).
+
+% Hard evidence still decides first, before the soft policy is read
+test(hard_short_circuit_skips_policy) :-
+    gate(belongs(b1, folder_a), G), assertion(G == gate(show, hard)).
 
 test(two_policies_rejected, [throws(error(domain_error(at_most_one_soft_policy, _), _))]) :-
     soft_evidence(belongs(b8, folder_i), _).

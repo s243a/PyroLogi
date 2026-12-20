@@ -75,11 +75,7 @@ soft_verdict(hits(K, N), Options, Verdict) :-
     (   K =< N -> true
     ;   domain_error(hits_at_most_trials, hits(K, N))
     ),
-    option_value(low(Low), Options, 0.25),
-    option_value(high(High), Options, 0.75),
-    option_value(mass(Mass), Options, 0.95),
-    option_value2(prior(A0, B0), Options, 1, 1),
-    check_rule(Low, High, Mass, A0, B0),
+    rule_values(Options, Low, High, Mass, A0, B0),
     A is A0 + K,
     B is B0 + N - K,
     beta_upper_tail(A, B, High, PrHigh),        % Pr(p >= High)
@@ -89,6 +85,15 @@ soft_verdict(hits(K, N), Options, Verdict) :-
     ;   PrLow > Mass  -> Verdict = unlikely
     ;   Verdict = unknown
     ).
+
+% rule_values(+Options, -Low, -High, -Mass, -A0, -B0): the rule with
+% defaults filled in, every value checked.
+rule_values(Options, Low, High, Mass, A0, B0) :-
+    option_value(low(Low), Options, 0.25),
+    option_value(high(High), Options, 0.75),
+    option_value(mass(Mass), Options, 0.95),
+    option_value2(prior(A0, B0), Options, 1, 1),
+    check_rule(Low, High, Mass, A0, B0).
 
 % check_options(+Options, +Allowed): a proper list of distinct option
 % names, each in Allowed (Name/Arity).
@@ -223,7 +228,9 @@ claim_policy(KB, Claim, Policy) :-
     (   Ps == []
     ->  Policy = []
     ;   Ps = [Policy]
-    ->  check_options(Policy, [low/1, high/1, mass/1, prior/2])
+    ->  check_options(Policy, [low/1, high/1, mass/1, prior/2]),
+        % names and values, before any source is read
+        rule_values(Policy, _, _, _, _, _)
     ;   domain_error(at_most_one_soft_policy, Claim)
     ).
 
