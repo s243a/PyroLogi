@@ -146,9 +146,9 @@ kb_subst(Expr, Substs, Result) :-
 % kb_subst_bindings(+Expr, +[Var=Value, ...], -Expr1)
 % Replaces each Var in Expr by its Value. A Var matches only itself
 % (==), so it is never bound and the same Expr can be substituted again
-% for the next element. Core defines no multi_subst/3 yet
-% (tests/KNOWN_FAILURES.md), and some tests define their own, so the
-% quantifiers use this helper instead.
+% for the next element. python_bridge.pl's multi_subst/3 matches atomic terms
+% only, while this helper matches any term with ==, so the quantifiers
+% keep using it.
 kb_subst_bindings(Expr, Substs, Result) :-
     foldl(kb_subst_pair, Substs, Expr, Result).
 

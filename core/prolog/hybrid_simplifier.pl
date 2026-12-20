@@ -27,7 +27,10 @@
 % ----------------------
 
 :- dynamic hybrid_config/1.
-:- dynamic global_visited_exprs/1.    % Track expressions across multiple calls
+% Loop memory: expressions seen during the current simplify_hybrid/2 call.
+% simplify_hybrid/2 clears it at the start of every call, so the result of a
+% call doesn't depend on earlier calls.
+:- dynamic global_visited_exprs/1.
 :- dynamic global_simplification_id/1. % Global unique ID for all simplifications
 
 % Initialize global visited expressions tracking
@@ -35,8 +38,7 @@
 :- assertz(global_visited_exprs([])).
 
 % Default configuration with complexity thresholds
-:- retractall(hybrid_config(_)). % Clear any existing config
-:- assertz(hybrid_config([
+hybrid_default_config([
     % General configuration
     trace_simplification(false),    % Enable tracing (default off)
     rule_based_first(true),         % Try rule-based first
@@ -44,16 +46,29 @@
     min_espresso_vars(7),           % Min variables to consider Espresso
     min_espresso_terms(15),         % Min terms to consider Espresso
     max_memory_entries(1000)        % Maximum remembered expressions to avoid memory leaks
-])). 
+]).
 
-% Configure the hybrid system
+:- retractall(hybrid_config(_)). % Clear any existing config
+:- hybrid_default_config(Defaults), assertz(hybrid_config(Defaults)).
+
+% Configure the hybrid system. Options not given keep their default value,
+% so configure_hybrid([trace_simplification(true)]) only turns tracing on.
 configure_hybrid(Options) :-
+    must_be(list, Options),
+    hybrid_default_config(Defaults),
+    exclude(hybrid_option_given(Options), Defaults, Missing),
+    append(Options, Missing, Config),
     retractall(hybrid_config(_)),
-    assertz(hybrid_config(Options)),
+    assertz(hybrid_config(Config)),
     % Log configuration if tracing is enabled
-    (memberchk(trace_simplification(true), Options) -> 
-        format('Hybrid configuration set: ~w~n', [Options])
+    (memberchk(trace_simplification(true), Config) -> 
+        format('Hybrid configuration set: ~w~n', [Config])
     ; true).
+
+hybrid_option_given(Options, Default) :-
+    functor(Default, Name, Arity),
+    functor(Probe, Name, Arity),
+    memberchk(Probe, Options).
 
 % ----------------------
 % Tracing Utilities
@@ -178,9 +193,9 @@ take_first_n([H|T], N, [H|Result]) :-
 simplify_hybrid(Expr, Result) :-
     trace_output(writeln(' Initialize a new global simplification ID')),
     init_global_simplification_id,
-    trace_output(writeln(' Add the original expression to global memory')),
-    
-    add_to_global_memory(Expr),
+    trace_output(writeln(' Clear the loop memory left by earlier calls')),
+    retractall(global_visited_exprs(_)),
+    assertz(global_visited_exprs([])),
     trace_output(writeln(' Get configuration options')),
 
     hybrid_config(Config),

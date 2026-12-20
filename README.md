@@ -61,11 +61,22 @@ Try an expression (operators: `~` not, `&` and, `v` or, `==>` implies, `<=>` iff
 ```prolog
 ?- simplify((a & b) v (a & ~b), Result).
 Result = a.
+
+?- simplify_hybrid((a & b & c) v (a & b & ~c), Result).
+Result = a&b.
 ```
 
-Not working yet (see `tests/KNOWN_FAILURES.md`): `multi_subst/3` and
-`simplify_hybrid/2` are not loaded by `init.pl`, and `help.` currently
-reaches SWI-Prolog's own help instead of PyroLogi's.
+Substitute values for variables. `multi_subst/3` only substitutes;
+`process/3` substitutes and then simplifies:
+```prolog
+?- multi_subst(a & b, [a=true, b=false], Result).
+Result = true&false.
+
+?- process(a & b, [a=true, b=false], Result).
+Result = false.
+```
+
+`tests/prolog/test_quickstart.pl` runs every example in this section.
 
 ### Python Interface
 
@@ -109,13 +120,20 @@ print(f"Processed: {result}")  # Output: True
 
 ## Help System
 
-PyroLogi includes a built-in help system. From the Prolog console:
+PyroLogi includes a built-in help system. After `[init].`, from the Prolog
+console:
 
 ```prolog
 ?- help.                    % General help
 ?- help(hybrid_simplifier). % Module-specific help
 ?- help(tests).             % Test-related help
+?- help(search(espresso)).  % Search the help topics
 ```
+
+`help(Topic)` passes any topic PyroLogi doesn't have on to SWI-Prolog's own
+help, so `help(append/3)` still works. `pyrologi_help/0,1` take the same
+topics. If you used `help` before loading `init.pl`, SWI-Prolog keeps its own
+version for the session; use `pyrologi_help.` then.
 
 ## Extending the System
 
@@ -134,6 +152,7 @@ Run the test suite:
 ```prolog
 ?- [tests('test_knowledge_rep')].   % runs on load
 ?- [tests('test_maybe')], run_tests.
+?- [tests('test_quickstart')], run_tests.
 ```
 
 Check test status and plans in `tests/TEST_PLAN.md`.

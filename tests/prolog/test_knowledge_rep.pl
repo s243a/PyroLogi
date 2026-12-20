@@ -18,28 +18,9 @@
 %:- dynamic visited_expr_with_id/2.
 %visited_expr_with_id(_, _) :- fail.
 
-% Define multi_subst/3 predicate if it doesn't exist
-% This is needed by kb_subst/3 and is likely defined in a utility module
-:- dynamic multi_subst/3.
-
-multi_subst(Expr, [], Expr) :- !.
-multi_subst(Expr, [Var=Val|Rest], Result) :-
-    subst(Expr, Var, Val, Temp),
-    multi_subst(Temp, Rest, Result).
-
-% Define subst/4 if it's not already defined
-:- dynamic subst/4.
-
-subst(Var, Var, Value, Value) :- !.
-subst(Term, Var, Value, Result) :-
-    compound(Term), !,
-    Term =.. [Functor|Args],
-    maplist(subst_arg(Var, Value), Args, NewArgs),
-    Result =.. [Functor|NewArgs].
-subst(Term, _Var, _Value, Term).
-
-subst_arg(Var, Value, Arg, Result) :-
-    subst(Arg, Var, Value, Result).
+% multi_subst/3 and subst/4 used to be defined here. Nothing in this file
+% or in kb_subst/3 uses them, and init.pl now imports multi_subst/3 from
+% core/prolog/python_bridge.pl, so a local copy would clash with it.
 
 % ----------------------
 % Test setup and utilities
