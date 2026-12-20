@@ -45,9 +45,11 @@ espresso_cubes_minimize(Expr, Result) :-
     espresso_cubes_minimize(Expr, Result, []).
 
 %% espresso_cubes_minimize(+Expr, -Result, +Options)
-%  Options: max_cubes(N) (default 100000), the most cubes any intermediate
-%  cover may hold. A larger one throws resource_error(espresso_cubes)
-%  rather than running for a very long time.
+%  Options: max_cubes(N) (default 100000), the most cubes any cover built
+%  along the way may hold; one that would be larger throws
+%  resource_error(espresso_cubes). It bounds the size of covers, not the
+%  running time. The limit holds for this call only: the exported cover
+%  helpers, called on their own, have none.
 espresso_cubes_minimize(Expr, Result, Options) :-
     (   memberchk(max_cubes(Max), Options)
     ->  must_be(positive_integer, Max)
@@ -55,9 +57,14 @@ espresso_cubes_minimize(Expr, Result, Options) :-
     ),
     expr_variables(Expr, Vars),
     length(Vars, N),
-    b_setval(espresso_cubes_budget, Max),
+    (   catch(b_getval(espresso_cubes_budget, Old), _, fail)
+    ->  true
+    ;   Old = none
+    ),
+    b_setval(espresso_cubes_budget, Max),   % undone on failure or error
     expr_cover(Expr, Vars, F0),
     minimize_cover(F0, N, F),
+    b_setval(espresso_cubes_budget, Old),
     cover_to_expr(F, Vars, Result).
 
 %% minimize_cover(+OnSet, +NumVars, -Cover)
@@ -109,6 +116,8 @@ last_gasp(F, R, G) :-
             New0),
     sort(New0, New),
     New \== [],
+    length(F, LF), length(New, LN),
+    budget_check_count(LF + LN),
     append(F, New, F1),
     irredundant(F1, G).
 
@@ -163,6 +172,8 @@ cov_and_or(true, X, Y, Ix, N, C) :-
 cov_and_or(false, X, Y, Ix, N, C) :-
     cov(X, false, Ix, N, CX),
     cov(Y, false, Ix, N, CY),
+    length(CX, LX), length(CY, LY),
+    budget_check_count(LX + LY),
     append(CX, CY, C0),
     scc(C0, C).
 
@@ -181,18 +192,34 @@ literal_cube(N, I, B, Cube) :-
 
 literal_bit(I, B, J, X) :- ( J =:= I -> X = B ; X = 2 ).
 
+% Checked cube by cube, so an oversized product is never built
 cover_product(A, B, C) :-
-    findall(X, (member(CA, A), member(CB, B), cube_and(CA, CB, X)), C0),
-    budget_check(C0),
+    budget(Max),
+    foldl(product_row(B, Max), A, 0-[], _-C0),
     scc(C0, C).
 
-budget_check(C) :-
-    (   catch(b_getval(espresso_cubes_budget, Max), _, fail), integer(Max)
-    ->  length(C, L),
-        (   L > Max
-        ->  resource_error(espresso_cubes)
-        ;   true
-        )
+product_row(B, Max, CA, S0, S) :-
+    foldl(product_cell(CA, Max), B, S0, S).
+
+product_cell(CA, Max, CB, K0-Acc, K-Acc1) :-
+    (   cube_and(CA, CB, X)
+    ->  K is K0 + 1,
+        (   K > Max -> resource_error(espresso_cubes) ; true ),
+        Acc1 = [X|Acc]
+    ;   K = K0, Acc1 = Acc
+    ).
+
+% The current call's limit, or inf when the helpers are called on their own
+budget(Max) :-
+    (   catch(b_getval(espresso_cubes_budget, Max0), _, fail), integer(Max0)
+    ->  Max = Max0
+    ;   Max = inf
+    ).
+
+budget_check_count(Expr) :-
+    budget(Max),
+    (   Max \== inf, Expr > Max
+    ->  resource_error(espresso_cubes)
     ;   true
     ).
 
@@ -328,7 +355,6 @@ cover_covers(F, C) :-
 %  that F leaves out.
 cover_complement(F, N, R) :-
     complement(F, N, R0),
-    budget_check(R0),
     scc(R0, R).
 
 complement([], N, [U]) :- !, universe(N, U).
@@ -357,6 +383,8 @@ merge_halves(R1, R0, J, R) :-
     subtract(R0, Both, Only0),
     maplist(set_bit(J, 1), Only1, L1),
     maplist(set_bit(J, 0), Only0, L0),
+    length(Both, LB), length(L1, LL1), length(L0, LL0),
+    budget_check_count(LB + LL1 + LL0),
     append([Both, L1, L0], R2),
     scc(R2, R).
 

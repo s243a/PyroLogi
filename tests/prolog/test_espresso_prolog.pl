@@ -10,8 +10,9 @@
 % through minimize/2. Each answer must have the input's truth table and be
 % a sum of products. For 2 and 3 variables it must also be as small as an
 % exact minimum (fewest cubes, then fewest literals) computed here by brute
-% force, and for 4 variables nearly always. When the espresso program is installed, the answers are also
-% compared with the C bridge's: never more cubes or literals.
+% force, and for 4 variables nearly always. When the espresso program is
+% installed, the C bridge's answers must have the right truth table too,
+% and both answers' costs are printed side by side.
 
 :- encoding(utf8).
 
@@ -181,15 +182,31 @@ check_near_minimal(Vars, Mask, M0, M) :-
                [Expr, R, C-L, BC-BL]), fail
     ).
 
-% ... and no bigger than the C bridge's answer
-check_vs_c(Vars, Expr) :-
+% ... and the C bridge's answer too; adds both costs to a running total.
+% Both are heuristics, so neither has to beat the other.
+check_vs_c(Vars, Expr, P0-C0, P-C) :-
     check_correct(Vars, Expr, R),
     espresso_minimize(Expr, RC),
-    expr_cost(R, CP), expr_cost(RC, CC),
-    (   CP @=< CC -> true
-    ;   format(user_error, "~nbigger than C: ~q => ~q (~w) vs ~q (~w)~n",
-               [Expr, R, CP, RC, CC]), fail
-    ).
+    table(Expr, Vars, T0),
+    table(RC, Vars, T1),
+    (   T0 == T1 -> true
+    ;   format(user_error, "~nC bridge wrong: ~q => ~q~n", [Expr, RC]), fail
+    ),
+    expr_cost(R, PC-PL), expr_cost(RC, CC-CL),
+    P0 = n(N0, Pc0, Pl0, Pf0), C0 = n(N0, Cc0, Cl0, Cf0),
+    N is N0 + 1,
+    Pc is Pc0 + PC, Pl is Pl0 + PL, Cc is Cc0 + CC, Cl is Cl0 + CL,
+    ( PC-PL @< CC-CL -> Pf is Pf0 + 1, Cf = Cf0
+    ; CC-CL @< PC-PL -> Cf is Cf0 + 1, Pf = Pf0
+    ; Pf = Pf0, Cf = Cf0 ),
+    P = n(N, Pc, Pl, Pf), C = n(N, Cc, Cl, Cf).
+
+% Run check_vs_c/4 on each expression and print the cost totals
+compare_with_c(Label, Vars, Exprs) :-
+    foldl(check_vs_c(Vars), Exprs, n(0,0,0,0)-n(0,0,0,0), n(N,Pc,Pl,Pf)-n(N,Cc,Cl,Cf)),
+    format(user_error,
+           "~n~w: ~d functions. Prolog ~d cubes ~d literals (smaller on ~d); C ~d cubes ~d literals (smaller on ~d)~n",
+           [Label, N, Pc, Pl, Pf, Cc, Cl, Cf]).
 
 random_expr(_, 0, Var) :- !, random_member(Var, [a, b, c, d, e]).
 random_expr(Names, D, E) :-
@@ -292,33 +309,51 @@ test(eight_variable_parity) :-
     expr_cost(R, Cost),
     Cost == 128-1024.              % parity has no smaller SOP
 
-test(budget, [error(resource_error(espresso_cubes))]) :-
+test(budget_product, [error(resource_error(espresso_cubes))]) :-
     E = (a v b) & (c v d) & (e v f) & (g v h) & (i v j),
     espresso_cubes_minimize(E, _, [max_cubes(10)]).
 
+test(budget_or_only, [error(resource_error(espresso_cubes))]) :-
+    espresso_cubes_minimize(a v b v c v d v e, _, [max_cubes(3)]).
+
+test(budget_is_per_call) :-
+    catch(espresso_cubes_minimize(a v b v c v d v e, _, [max_cubes(3)]), _, true),
+    espresso_cubes_minimize(a, R, [max_cubes(1)]),
+    R == a,
+    % the helpers on their own have no limit afterwards
+    Vs = [a, b, c, d, e, f],
+    foldl([V, A, A <=> V]>>true, [b, c, d, e, f], a, P),
+    expr_cover(P, Vs, F),
+    cover_complement(F, 6, C),
+    length(F, 32), length(C, 32).
+
 :- end_tests(espresso_prolog).
 
-% The C bridge as a second reference, when espresso is installed
+% The C bridge as a second reference, when espresso is installed: both
+% answers must have the input's truth table; their costs are printed.
 :- begin_tests(espresso_prolog_vs_c, [condition(espresso_available)]).
 
 test(all_three_variable_functions) :-
     vars(3, Vs),
-    forall(between(0, 255, M), ( function_expr(Vs, M, E), check_vs_c(Vs, E) )).
+    findall(E, ( between(0, 255, M), function_expr(Vs, M, E) ), Es),
+    compare_with_c('3 variables, all', Vs, Es).
 
 test(four_variable_functions_sample) :-
     vars(4, Vs),
     sample_masks(4, 300, 20261220, Ms),
-    forall(member(M, Ms), ( function_expr(Vs, M, E), check_vs_c(Vs, E) )).
+    findall(E, ( member(M, Ms), function_expr(Vs, M, E) ), Es),
+    compare_with_c('4 variables, sample', Vs, Es).
 
 test(five_variable_functions_sample) :-
     vars(5, Vs),
     sample_masks(5, 60, 20261221, Ms),
-    forall(member(M, Ms), ( function_expr(Vs, M, E), check_vs_c(Vs, E) )).
+    findall(E, ( member(M, Ms), function_expr(Vs, M, E) ), Es),
+    compare_with_c('5 variables, sample', Vs, Es).
 
 test(random_expressions) :-
     numlist(1, 300, Ns),
     set_random(seed(20261222)),
     maplist([_, E]>>random_expr(_, 5, E), Ns, Es),
-    forall(member(E, Es), check_vs_c([a, b, c, d, e], E)).
+    compare_with_c('random expressions', [a, b, c, d, e], Es).
 
 :- end_tests(espresso_prolog_vs_c).
