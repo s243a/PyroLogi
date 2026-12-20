@@ -9,12 +9,20 @@
 % Every expression over 2 variables (all 16 functions) and a fixed set of
 % random expressions over 4 variables go through the C bridge; the result
 % must have the input's truth table and be a sum of products.
+%
+% The last suite compares the C program with the pure-Prolog Espresso
+% (espresso_cubes.pl) on every 3-variable function and on samples of 4- and
+% 5-variable functions and random expressions: both answers must have the
+% input's truth table, and their cube and literal totals are printed. Both
+% are heuristics, so neither has to beat the other.
 
 :- encoding(utf8).
 
 :- use_module('../../core/prolog/boolean_operators').
 :- use_module('../../core/prolog/algorithms/espresso_pla').
 :- use_module('../../core/prolog/algorithms/espresso_prolog').
+:- use_module('../../core/prolog/algorithms/espresso_cubes').
+:- use_module(espresso_test_support).
 :- use_module(library(plunit)).
 :- use_module(library(apply)).
 :- use_module(library(lists)).
@@ -24,25 +32,19 @@
 % Helpers
 % ---------------------------------------------------------------------
 
+% Run Goal with ESPRESSO set to Value, then put back what was there
+% (unsetting it would hide a user's ESPRESSO from the suites after this one)
+with_espresso_env(Value, Goal) :-
+    (   getenv('ESPRESSO', Old) -> Restore = setenv('ESPRESSO', Old)
+    ;   Restore = unsetenv('ESPRESSO')
+    ),
+    setup_call_cleanup(setenv('ESPRESSO', Value), Goal, Restore).
+
+% sum_of_products/1, truth_table/3 and the rest are in espresso_test_support.pl
 same_truth_table(A, B) :-
     expr_variables(A & B, Vars),
-    forall(env(Vars, Env),
-           ( eval_expr(A, Env, VA), eval_expr(B, Env, VB), VA == VB )).
-
-env([], []).
-env([V|Vs], [V-B|E]) :- member(B, [false, true]), env(Vs, E).
-
-% Sum of products: an OR of ANDs of literals, or a constant
-sop(true) :- !.
-sop(false) :- !.
-sop(X v Y) :- !, product(X), sop(Y).
-sop(X) :- product(X).
-
-product(X & Y) :- !, literal(X), product(Y).
-product(X) :- literal(X).
-
-literal(~X) :- !, atom(X), X \== true, X \== false.
-literal(X) :- atom(X), X \== true, X \== false.
+    truth_table(A, Vars, T),
+    truth_table(B, Vars, T).
 
 % Every Boolean function of a and b, written as its minterm sum
 two_var_function(Mask, Expr) :-
@@ -75,7 +77,7 @@ check(Expr) :-
     ->  true
     ;   format(user_error, "~nwrong: ~q => ~q~n", [Expr, R]), fail
     ),
-    (   sop(R)
+    (   sum_of_products(R)
     ->  true
     ;   format(user_error, "~nnot a sum of products: ~q => ~q~n", [Expr, R]), fail
     ).
@@ -145,17 +147,15 @@ test(accepted_cover_forms) :-
 
 test(constants_skip_espresso) :-
     % no variables, an empty ON-set and a full ON-set never reach espresso
-    setup_call_cleanup(setenv('ESPRESSO', '/nonexistent/espresso'),
+    with_espresso_env('/nonexistent/espresso',
         ( espresso_minimize(true & ~false, R1), R1 == true,
           espresso_minimize(a & ~a, R2), R2 == false,
-          espresso_minimize(a v ~a, R3), R3 == true ),
-        unsetenv('ESPRESSO')).
+          espresso_minimize(a v ~a, R3), R3 == true )).
 
 test(missing_espresso_is_an_error,
      [error(existence_error(program, espresso))]) :-
-    setup_call_cleanup(setenv('ESPRESSO', '/nonexistent/espresso'),
-        espresso_minimize(a & b v c, _),
-        unsetenv('ESPRESSO')).
+    with_espresso_env('/nonexistent/espresso',
+        espresso_minimize(a & b v c, _)).
 
 test(too_many_variables, [error(domain_error(at_most_variables(2), _))]) :-
     espresso_minimize(a & b & c, _, [max_vars(2)]).
@@ -230,8 +230,67 @@ test(fake_bridge_failure_reports_stderr,
 
 test(fake_bridge_noisy_stderr) :-
     % 1 MB on stderr before any stdout: must not block
-    with_fake_bridge("head -c 1000000 /dev/zero | tr '\\0' x >&2; exec espresso \"$2\"",
+    with_fake_bridge("head -c 1000000 /dev/zero | tr '\\0' x >&2; exec \"${ESPRESSO:-espresso}\" \"$2\"",
                      espresso_minimize((a & b) v (a & ~b) v c, R)),
     same_truth_table(R, a v c).
 
 :- end_tests(espresso_c_bridge).
+
+% ---------------------------------------------------------------------
+% The C program against the pure-Prolog Espresso
+% ---------------------------------------------------------------------
+
+% Both answers right; costs added to running totals n(Count, Cubes,
+% Literals, TimesSmaller) for Prolog and for C
+check_vs_prolog(Vars, Expr, P0-C0, P-C) :-
+    espresso_cubes_minimize(Expr, RP),
+    espresso_minimize(Expr, RC),
+    truth_table(Expr, Vars, T),
+    forall(member(Who-R, [prolog-RP, c-RC]),
+           (   truth_table(R, Vars, T), sum_of_products(R)
+           ->  true
+           ;   format(user_error, "~n~w wrong: ~q => ~q~n", [Who, Expr, R]), fail
+           )),
+    expr_cost(RP, PC-PL), expr_cost(RC, CC-CL),
+    P0 = n(N0, Pc0, Pl0, Pf0), C0 = n(N0, Cc0, Cl0, Cf0),
+    N is N0 + 1,
+    Pc is Pc0 + PC, Pl is Pl0 + PL, Cc is Cc0 + CC, Cl is Cl0 + CL,
+    (   PC-PL @< CC-CL -> Pf is Pf0 + 1, Cf = Cf0
+    ;   CC-CL @< PC-PL -> Cf is Cf0 + 1, Pf = Pf0
+    ;   Pf = Pf0, Cf = Cf0
+    ),
+    P = n(N, Pc, Pl, Pf), C = n(N, Cc, Cl, Cf).
+
+compare_with_prolog(Label, Vars, Exprs) :-
+    foldl(check_vs_prolog(Vars), Exprs, n(0,0,0,0)-n(0,0,0,0),
+          n(N,Pc,Pl,Pf)-n(N,Cc,Cl,Cf)),
+    format(user_error,
+           "~n~w: ~d functions. C ~d cubes ~d literals (smaller on ~d); Prolog ~d cubes ~d literals (smaller on ~d)~n",
+           [Label, N, Cc, Cl, Cf, Pc, Pl, Pf]).
+
+:- begin_tests(espresso_c_vs_prolog, [condition(espresso_available)]).
+
+test(all_three_variable_functions) :-
+    function_vars(3, Vs),
+    findall(E, ( between(0, 255, M), function_expr(Vs, M, E) ), Es),
+    compare_with_prolog('3 variables, all', Vs, Es).
+
+test(four_variable_functions_sample) :-
+    function_vars(4, Vs),
+    sample_masks(4, 300, 20261220, Ms),
+    findall(E, ( member(M, Ms), function_expr(Vs, M, E) ), Es),
+    compare_with_prolog('4 variables, sample', Vs, Es).
+
+test(five_variable_functions_sample) :-
+    function_vars(5, Vs),
+    sample_masks(5, 60, 20261221, Ms),
+    findall(E, ( member(M, Ms), function_expr(Vs, M, E) ), Es),
+    compare_with_prolog('5 variables, sample', Vs, Es).
+
+test(random_expressions) :-
+    numlist(1, 300, Ns),
+    set_random(seed(20261222)),
+    maplist([_, E]>>mixed_expr(5, E), Ns, Es),
+    compare_with_prolog('random expressions', [a, b, c, d, e], Es).
+
+:- end_tests(espresso_c_vs_prolog).

@@ -116,7 +116,13 @@ two-variable functions, for example `(~a & b) v (a & ~b)`.
 3 variables (exact minimum every time) and samples of 4 and 5 variables.
 Like the C program it is a heuristic: on all 65,536 functions of 4 variables
 it is always right, and exactly minimal for 65,424; 32 come out one cube
-over the minimum and 80 have the fewest cubes but extra literals. It now returns a sum of products for every input, so the factored
+over the minimum and 80 have the fewest cubes but extra literals.
+`test_espresso_c_bridge.pl` compares it with the C program when that is
+installed (checked Dec 2026, Espresso built from classabbyamp/espresso-logic
+8526513): both always right, the same size on every 3-variable function and
+on 300 random expressions; on 300 sampled 4-variable functions Prolog is
+smaller on 2 and C on none, and on 60 sampled 5-variable functions Prolog is
+smaller on 4 and C on 2. It now returns a sum of products for every input, so the factored
 answers `espresso_integration_test.pl` lists as expected (such as
 `a & (b v c)`) come out as `a & b v a & c`; the old special case for its
 nine-term "case 6" gave a wrong answer on 6 of 32 rows.
