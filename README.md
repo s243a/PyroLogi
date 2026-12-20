@@ -76,6 +76,10 @@ Result = true&false.
 Result = false.
 ```
 
+Call `simplify/2` and `simplify_hybrid/2` from one thread at a time: the
+rule-based simplifier keeps global state and is not thread-safe (see
+`tests/KNOWN_FAILURES.md`).
+
 `tests/prolog/test_quickstart.pl` runs every example in this section.
 
 ### Python Interface
