@@ -114,7 +114,8 @@ print(f"Processed: {result}")  # Output: True
 
 - **Knowledge Representation**
   - `knowledge_rep.pl`: Taxonomy and default reasoning
-  - `maybe.pl`: Uncertainty handling with Maybe type
+  - `maybe.pl`: Uncertainty handling with Maybe type, and open-world
+    quantifiers over a finite domain (`forall_kb_maybe/4`, `exists_kb_maybe/4`)
   - `contextual_relations.pl`: Context-based reasoning
 
 - **Python Integration**
@@ -154,6 +155,7 @@ Run the test suite:
 ```prolog
 ?- [tests('test_knowledge_rep')].   % runs on load
 ?- [tests('test_maybe')], run_tests.
+?- [tests('test_quantifiers_open_world')], run_tests.
 ?- [tests('test_quickstart')], run_tests.
 ?- [tests('test_soft_verdict')], run_tests.
 ```
