@@ -244,8 +244,10 @@ eval_kb_maybe(M, Expr1 ↔ Expr2, Value) :-
 %
 % Kleene (K3) quantifiers over a finite domain, read open-world: each
 % member's value is evaluate_expr_kb_maybe/2 of Expr with Var replaced by
-% the member, so lack of evidence is unknown (nothing) and only an explicit
-% negative (known_false/1) makes a member false. forall_kb_maybe is the
+% the member, so lack of evidence is unknown (nothing): an atomic goal is
+% false only by an explicit negative (known_false/1), while a compound
+% formula can also be false through the K3 connectives (~ of a provable
+% goal, for instance). forall_kb_maybe is the
 % Kleene AND of the members' values and exists_kb_maybe their Kleene OR:
 % forall over no members is just(true), exists over none is just(false).
 %
@@ -265,6 +267,9 @@ eval_kb_maybe(M, Expr1 ↔ Expr2, Value) :-
 %   raises domain_error(kb_expression, E), and a member that is still not
 %   ground after substitution raises an instantiation error, because
 %   maybe/2 is a ground-query API.
+% - A cyclic (rational-tree) body, or a member that makes it cyclic, raises
+%   domain_error(acyclic_term, E) instead of looping. This is checked per
+%   member, so the empty-domain answers don't depend on it.
 % - The answer is computed before it is unified with Result, so a bound
 %   Result is only accepted if it is the answer.
 
@@ -291,7 +296,9 @@ maybe_member_values(Var, Domain, MExpr, Values) :-
     maplist(maybe_member_value(M, Var, Expr), Elements, Values).
 
 maybe_member_value(M, Var, Expr, Elem, Value) :-
+    must_be_acyclic(Expr),
     maybe_subst_term(Expr, Var, Elem, Expr1),
+    must_be_acyclic(Expr1),
     (   ground(Expr1)
     ->  true
     ;   instantiation_error(Expr1)
@@ -299,6 +306,12 @@ maybe_member_value(M, Var, Expr, Elem, Value) :-
     (   eval_kb_maybe(M, Expr1, Value0)
     ->  Value = Value0
     ;   domain_error(kb_expression, Expr1)
+    ).
+
+must_be_acyclic(Term) :-
+    (   acyclic_term(Term)
+    ->  true
+    ;   domain_error(acyclic_term, Term)
     ).
 
 % maybe_subst_term(+Term, +Var, +Value, -Term1): Term with each subterm

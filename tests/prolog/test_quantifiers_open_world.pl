@@ -167,11 +167,18 @@ seqs(N, Vals, Seq) :- length(Seq, N), maplist({Vals}/[V]>>member(V, Vals), Seq).
 % A goal that raises a type error when proved
 user:qo_broken(_) :- X is foo + 1, X > 0.
 
-% A second context: qo_bird/1 and the domain qo_dom/1 exist only in ctx_qo
+% A second context: qo_bird/1, its negatives and the domains qo_dom/1 and
+% qo_dom2/1 exist only in ctx_qo. user says the opposite about even, so a
+% leak from the wrong context would show as true or as a conflict.
 :- ctx_qo:dynamic(qo_bird/1).
+:- ctx_qo:dynamic(known_false/1).
 ctx_qo:qo_bird(odd).
+ctx_qo:known_false(qo_bird(even)).
 ctx_qo:qo_dom(odd).
 ctx_qo:qo_dom(even).
+ctx_qo:qo_dom2(even).
+ctx_qo:qo_dom2(third).
+user:qo_bird(even).
 
 % A domain that counts how often it is called
 qo_counted(X) :- flag(qo_domain_calls, N, N + 1), member(X, [a, b, c]).
@@ -306,12 +313,38 @@ test(domain_called_once) :-
 test(caller_context) :-
     ctx_qo:exists_kb_maybe(X, qo_dom, qo_bird(X), E),
     ctx_qo:forall_kb_maybe(X, qo_dom, qo_bird(X), F),
+    ctx_qo:exists_kb_maybe(X, qo_dom2, qo_bird(X), U),
     assertion(E == just(true)),
-    assertion(F == nothing).
+    assertion(F == just(false)),
+    assertion(U == nothing).
 
 test(qualified_expr_context) :-
     forall_kb_maybe(X, [Y]>>member(Y, [odd]), ctx_qo:qo_bird(X), R),
-    assertion(R == just(true)).
+    forall_kb_maybe(X, [Y]>>member(Y, [odd, even]), ctx_qo:qo_bird(X), F),
+    forall_kb_maybe(X, [Y]>>member(Y, [even]), qo_bird(X), T),
+    assertion(R == just(true)),
+    assertion(F == just(false)),
+    assertion(T == just(true)).
+
+% A compound formula can be false without a known_false/1 fact.
+test(compound_false_through_k3) :-
+    forall_kb_maybe(X, [Y]>>member(Y, [even]), ~qo_bird(X), R),
+    assertion(R == just(false)).
+
+% Cyclic terms are refused rather than walked forever.
+test(cyclic_body_refused, error(domain_error(acyclic_term, _))) :-
+    Body = (qo_p(X) & Body),
+    forall_kb_maybe(X, [Y]>>member(Y, [a]), Body, _).
+
+test(cyclic_member_refused, error(domain_error(acyclic_term, _))) :-
+    exists_kb_maybe(X, [Y]>>(Y = f(Y)), qo_p(X), _).
+
+test(cyclic_body_empty_domain) :-
+    Body = (qo_p(X) & Body),
+    forall_kb_maybe(X, [_]>>fail, Body, F),
+    exists_kb_maybe(X, [_]>>fail, Body, E),
+    assertion(F == just(true)),
+    assertion(E == just(false)).
 
 % Exhaustive: 0 to 4 atom members over the five evidence kinds, X and ~X.
 test(atoms_match_k3, Misses == []) :-
