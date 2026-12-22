@@ -20,11 +20,16 @@
     % Export evaluation predicates
     evaluate_expr_kb_maybe/2,
     evaluate_symbolic_maybe/2,
+    % Open-world quantifiers over a finite domain
+    forall_kb_maybe/4,
+    exists_kb_maybe/4,
     symbolic_evaluate_kb/2,
     evaluate_expr_kb_bridge/2
 ]).
 
 
+:- use_module(library(apply), [foldl/4, maplist/3]).
+:- use_module(library(error), [must_be/2, domain_error/2, instantiation_error/1]).
 :- use_module('boolean_operators').
 
 % Load boolean_logic.pl for operator definitions
@@ -229,6 +234,88 @@ eval_kb_maybe(M, Expr1 → Expr2, Value) :-
 
 eval_kb_maybe(M, Expr1 ↔ Expr2, Value) :-
     eval_kb_maybe(M, Expr1 <=> Expr2, Value), !.
+
+% ----------------------
+% Open-world quantifiers
+% ----------------------
+%
+% forall_kb_maybe(-Var, :Domain, :Expr, ?Result)
+% exists_kb_maybe(-Var, :Domain, :Expr, ?Result)
+%
+% Kleene (K3) quantifiers over a finite domain, read open-world: each
+% member's value is evaluate_expr_kb_maybe/2 of Expr with Var replaced by
+% the member, so lack of evidence is unknown (nothing) and only an explicit
+% negative (known_false/1) makes a member false. forall_kb_maybe is the
+% Kleene AND of the members' values and exists_kb_maybe their Kleene OR:
+% forall over no members is just(true), exists over none is just(false).
+%
+% These are the open-world counterparts of forall_kb/4 and exists_kb/4 in
+% integration.pl, which read a defined but unprovable goal as false.
+%
+% - Domain is called once, in the caller's module, as call(Domain, X), and
+%   all its solutions are collected before any member is evaluated.
+% - Expr is proved in the caller's module (or the module it is qualified
+%   with), as evaluate_expr_kb_maybe/2 does.
+% - Var must be unbound. It is substituted (matched with ==), never bound,
+%   so the same Expr can be used again.
+% - Every member is evaluated before the values are folded, so an error is
+%   never hidden by a member that would decide the answer on its own:
+%   maybe/2's maybe_conflict error and the evaluator's own exceptions pass
+%   through, a member that isn't a formula (evaluate_expr_kb_maybe/2 fails)
+%   raises domain_error(kb_expression, E), and a member that is still not
+%   ground after substitution raises an instantiation error, because
+%   maybe/2 is a ground-query API.
+% - The answer is computed before it is unified with Result, so a bound
+%   Result is only accepted if it is the answer.
+
+:- meta_predicate
+    forall_kb_maybe(-, 1, :, ?),
+    exists_kb_maybe(-, 1, :, ?).
+
+forall_kb_maybe(Var, Domain, MExpr, Result) :-
+    maybe_member_values(Var, Domain, MExpr, Values),
+    foldl(and_kb_maybe, Values, just(true), Answer),
+    Result = Answer.
+
+exists_kb_maybe(Var, Domain, MExpr, Result) :-
+    maybe_member_values(Var, Domain, MExpr, Values),
+    foldl(or_kb_maybe, Values, just(false), Answer),
+    Result = Answer.
+
+% maybe_member_values(+Var, :Domain, :Expr, -Values)
+% One maybe value per solution of Domain, in order.
+maybe_member_values(Var, Domain, MExpr, Values) :-
+    must_be(var, Var),
+    strip_module(MExpr, M, Expr),
+    findall(X, call(Domain, X), Elements),
+    maplist(maybe_member_value(M, Var, Expr), Elements, Values).
+
+maybe_member_value(M, Var, Expr, Elem, Value) :-
+    maybe_subst_term(Expr, Var, Elem, Expr1),
+    (   ground(Expr1)
+    ->  true
+    ;   instantiation_error(Expr1)
+    ),
+    (   eval_kb_maybe(M, Expr1, Value0)
+    ->  Value = Value0
+    ;   domain_error(kb_expression, Expr1)
+    ).
+
+% maybe_subst_term(+Term, +Var, +Value, -Term1): Term with each subterm
+% that is == Var replaced by Value.
+maybe_subst_term(Term, Var, Value, Value) :-
+    Term == Var, !.
+maybe_subst_term(Term, Var, Value, Result) :-
+    compound(Term), !,
+    compound_name_arguments(Term, Name, Args),
+    maybe_subst_args(Args, Var, Value, Args1),
+    compound_name_arguments(Result, Name, Args1).
+maybe_subst_term(Term, _, _, Term).
+
+maybe_subst_args([], _, _, []).
+maybe_subst_args([A|As], Var, Value, [B|Bs]) :-
+    maybe_subst_term(A, Var, Value, B),
+    maybe_subst_args(As, Var, Value, Bs).
 
 % Recursive evaluation of symbolic expressions using maybe/2
 eval_symbolic_maybe(M, Expr, Result) :-

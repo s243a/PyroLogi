@@ -187,6 +187,9 @@ kb_subst_args([A|As], Var, Value, [B|Bs]) :-
 %
 % The answer is computed before it is unified with the caller's Result,
 % so a bound Result is only accepted if it is the answer.
+%
+% For open-world quantifiers, where a goal with no evidence is unknown
+% rather than false, see forall_kb_maybe/4 and exists_kb_maybe/4 in maybe.pl.
 
 % forall_kb(+Var, :Domain, +Expr, ?Result)
 forall_kb(Var, Domain, Expr, Result) :-
